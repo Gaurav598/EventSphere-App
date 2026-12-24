@@ -85,8 +85,15 @@ class AuthService:
             raise AppException(code="USER_NOT_FOUND", message="User not found", status_code=404)
             
         update_data = {}
-        if name:
-            update_data["name"] = name
+        if name is not None:
+            stripped_name = name.strip()
+            if not stripped_name or len(stripped_name) < 2:
+                raise AppException(
+                    code="INVALID_NAME",
+                    message="Name cannot be empty or whitespace-only",
+                    status_code=422,
+                )
+            update_data["name"] = stripped_name
             
         if new_password:
             if not current_password:
