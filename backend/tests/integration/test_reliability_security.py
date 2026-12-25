@@ -559,3 +559,66 @@ async def test_cancelled_user_can_reregister_and_old_qr_stays_invalid(async_clie
             headers={"Authorization": f"Bearer {owner_token}"},
         )
     ).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_admin_can_reopen_closed_event_until_deadline(async_client, create_user):
+    password = "strong-password"
+    await create_user(
+        name="Owner",
+        email="owner-reopen@example.com",
+        password=password,
+        role="admin",
+    )
+    owner_token = (
+        await async_client.post(
+            "/api/v1/auth/login",
+            json={"email": "owner-reopen@example.com", "password": password},
+        )
+    ).json()["data"]["accessToken"]
+
+    now = datetime.now(timezone.utc)
+    event_id = (
+        await async_client.post(
+            "/api/v1/admin/events",
+            json={
+                "name": "Reopenable Event",
+                "description": "Close & reopen test",
+                "category": "workshop",
+                "location": "Online",
+                "eventDate": (now + timedelta(days=5)).isoformat(),
+                "registrationDeadline": (now + timedelta(days=4)).isoformat(),
+                "capacity": 10,
+            },
+            headers={"Authorization": f"Bearer {owner_token}"},
+        )
+    ).json()["data"]["_id"]
+
+    # Close registration
+    close_res = await async_client.patch(
+        f"/api/v1/admin/events/{event_id}/close-registration",
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert close_res.status_code == 200
+    assert (await async_client.get(f"/api/v1/events/{event_id}")).json()["data"]["isRegistrationOpen"] is False
+
+    # Reopen before deadline -> succeeds
+    reopen_res = await async_client.patch(
+        f"/api/v1/admin/events/{event_id}/reopen-registration",
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert reopen_res.status_code == 200
+    assert (await async_client.get(f"/api/v1/events/{event_id}")).json()["data"]["isRegistrationOpen"] is True
+
+    # Force deadline into the past -> close & reopen must fail with 400
+    from bson import ObjectId
+    await get_database().events.update_one(
+        {"_id": ObjectId(event_id)},
+        {"$set": {"isRegistrationOpen": False, "registrationDeadline": now - timedelta(hours=1)}},
+    )
+    reopen_late = await async_client.patch(
+        f"/api/v1/admin/events/{event_id}/reopen-registration",
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert reopen_late.status_code == 400
+    assert reopen_late.json()["error"]["code"] == "REGISTRATION_DEADLINE_PASSED"

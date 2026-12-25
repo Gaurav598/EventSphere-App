@@ -255,6 +255,32 @@ class AdminService:
         asyncio.create_task(manager.broadcast({"type": "EVENT_UPDATE", "eventId": event_id}))
 
     @staticmethod
+    async def reopen_registration(event_id: str, admin_id: str) -> None:
+        db = get_database()
+        event_object_id = parse_object_id(event_id, "event")
+        admin_object_id = parse_object_id(admin_id, "admin")
+        now = datetime.now(timezone.utc)
+        event = await AdminService._get_owned_event_or_404(event_object_id, admin_object_id)
+        if event.get("eventDate") and event["eventDate"] <= now:
+            raise AppException(
+                code="EVENT_STARTED",
+                message="Cannot reopen registration after the event has started",
+                status_code=400,
+            )
+        if event.get("registrationDeadline") and event["registrationDeadline"] < now:
+            raise AppException(
+                code="REGISTRATION_DEADLINE_PASSED",
+                message="Cannot reopen registration after the registration deadline has passed",
+                status_code=400,
+            )
+        await db.events.update_one(
+            {"_id": event_object_id, "createdBy": admin_object_id, "isDeleted": False},
+            {"$set": {"isRegistrationOpen": True, "updatedAt": now}},
+        )
+        await invalidate_event_cache()
+        asyncio.create_task(manager.broadcast({"type": "EVENT_UPDATE", "eventId": event_id}))
+
+    @staticmethod
     async def update_registration_status(registration_id: str, new_status: str, admin_id: str) -> dict[str, Any]:
         db = get_database()
         now = datetime.now(timezone.utc)

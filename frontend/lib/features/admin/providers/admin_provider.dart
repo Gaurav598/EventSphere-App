@@ -125,6 +125,19 @@ class AdminProvider extends ChangeNotifier {
     }
   }
 
+  Future<bool> reopenRegistration(String eventId) async {
+    _setLoading(true);
+    try {
+      await _adminService.reopenRegistration(eventId);
+      await fetchMyEvents();
+      return true;
+    } catch (e) {
+      _error = _message(e, 'Failed to reopen registration');
+      _setLoading(false);
+      return false;
+    }
+  }
+
   Future<List<Map<String, dynamic>>> getEventRegistrations(String eventId) async {
     try {
       _error = null;

@@ -45,4 +45,8 @@ class AuthService {
     final response = await dio.put('/auth/me', data: data);
     return User.fromJson(response.data['data']);
   }
+
+  Future<void> deleteAccount(String password) async {
+    await dio.delete('/auth/me', data: {'password': password});
+  }
 }

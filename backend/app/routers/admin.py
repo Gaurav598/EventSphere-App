@@ -68,6 +68,15 @@ async def close_registration(event_id: str, current_admin: UserInDB = Depends(re
         "message": "Event registration closed successfully"
     }
 
+@router.patch("/events/{event_id}/reopen-registration")
+async def reopen_registration(event_id: str, current_admin: UserInDB = Depends(require_admin)):
+    await AdminService.reopen_registration(event_id, str(current_admin.id))
+    return {
+        "success": True,
+        "data": None,
+        "message": "Event registration reopened successfully"
+    }
+
 @router.get("/events/{event_id}/registrations")
 async def get_event_registrations(event_id: str, current_admin: UserInDB = Depends(require_admin)):
     result = await AdminService.get_event_registrations(event_id, str(current_admin.id))

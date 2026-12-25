@@ -143,6 +143,34 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  Future<bool> deleteAccount(String password) async {
+    _setLoading(true);
+    try {
+      await _authService.deleteAccount(password);
+      await SecureStorage.clearToken();
+      await SecureStorage.clearOfflineTickets();
+      _user = null;
+      WebSocketService().disconnect();
+      _setLoading(false);
+      return true;
+    } catch (e) {
+      if (e is DioException && e.error is ApiException) {
+        _error = (e.error as ApiException).message;
+      } else if (e is DioException && e.response?.data != null) {
+        final data = e.response?.data;
+        if (data is Map && data['error'] is Map) {
+          _error = data['error']['message'];
+        } else {
+          _error = e.message;
+        }
+      } else {
+        _error = e.toString();
+      }
+      _setLoading(false);
+      return false;
+    }
+  }
+
   void _setLoading(bool value) {
     _isLoading = value;
     if (value) _error = null;

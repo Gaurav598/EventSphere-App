@@ -200,10 +200,69 @@ class _EventListScreenState extends State<EventListScreen> {
                               onPressed: () => _showJoinPrivateDialog(context),
                             ),
                             const SizedBox(width: 8),
-                            GlassIconButton(
-                              icon: Icons.confirmation_num_rounded,
-                              tooltip: 'My Passes',
-                              onPressed: () => context.push('/tickets'),
+                            Builder(
+                              builder: (context) {
+                                final activeCount = ticketProvider.myTickets
+                                    .where((t) => t.status == 'confirmed')
+                                    .length;
+                                return Stack(
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    GlassIconButton(
+                                      icon: Icons.confirmation_num_rounded,
+                                      tooltip: activeCount > 0
+                                          ? 'My Passes ($activeCount active)'
+                                          : 'My Passes & Requests',
+                                      active: activeCount > 0,
+                                      onPressed: () => context.push('/tickets'),
+                                    ),
+                                    if (activeCount > 0)
+                                      Positioned(
+                                        top: -4,
+                                        right: -4,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 5.5,
+                                            vertical: 2,
+                                          ),
+                                          constraints: const BoxConstraints(
+                                            minWidth: 18,
+                                            minHeight: 18,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: AppPalette.emerald,
+                                            borderRadius:
+                                                BorderRadius.circular(999),
+                                            border: Border.all(
+                                              color: theme
+                                                  .scaffoldBackgroundColor,
+                                              width: 1.5,
+                                            ),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: AppPalette.emerald
+                                                    .withValues(alpha: 0.5),
+                                                blurRadius: 8,
+                                              ),
+                                            ],
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: Text(
+                                            activeCount > 9
+                                                ? '9+'
+                                                : '$activeCount',
+                                            style: GoogleFonts.spaceGrotesk(
+                                              color: Colors.white,
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w800,
+                                              height: 1.0,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                );
+                              },
                             ),
                             const SizedBox(width: 8),
                             GlassIconButton(

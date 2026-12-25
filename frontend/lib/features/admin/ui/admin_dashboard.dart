@@ -482,8 +482,55 @@ class _AdminDashboardState extends State<AdminDashboard> {
                                                 icon: Icons.block_rounded,
                                                 label: 'Close',
                                                 color: AppPalette.amber,
-                                                onTap: () => adminProvider
-                                                    .closeRegistration(event.id),
+                                                onTap: () async {
+                                                  final ok = await adminProvider
+                                                      .closeRegistration(event.id);
+                                                  if (context.mounted) {
+                                                    AnimatedToast.show(
+                                                      context,
+                                                      message: ok
+                                                          ? 'Registration closed'
+                                                          : adminProvider.error ??
+                                                              'Could not close registration',
+                                                      isError: !ok,
+                                                    );
+                                                  }
+                                                },
+                                              )
+                                            else if (event.registrationDeadline
+                                                    .isAfter(DateTime.now()) &&
+                                                event.eventDate
+                                                    .isAfter(DateTime.now()))
+                                              _ActionPill(
+                                                icon: Icons.lock_open_rounded,
+                                                label: 'Reopen',
+                                                color: AppPalette.emerald,
+                                                onTap: () async {
+                                                  final ok = await adminProvider
+                                                      .reopenRegistration(event.id);
+                                                  if (context.mounted) {
+                                                    AnimatedToast.show(
+                                                      context,
+                                                      message: ok
+                                                          ? 'Registration reopened!'
+                                                          : adminProvider.error ??
+                                                              'Could not reopen registration',
+                                                      isError: !ok,
+                                                    );
+                                                  }
+                                                },
+                                              )
+                                            else
+                                              _ActionPill(
+                                                icon: Icons.timer_off_rounded,
+                                                label: 'Deadline Passed',
+                                                color: const Color(0xFF64748B),
+                                                onTap: () => AnimatedToast.show(
+                                                  context,
+                                                  message:
+                                                      'Extend the registration deadline in Edit to reopen.',
+                                                  isError: true,
+                                                ),
                                               ),
                                             if (event.isPrivate &&
                                                 event.inviteCode != null)

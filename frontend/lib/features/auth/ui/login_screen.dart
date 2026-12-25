@@ -153,7 +153,31 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                                 validator: Validators.password,
                               ),
-                              const SizedBox(height: 28),
+                              const SizedBox(height: 6),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton(
+                                  onPressed: () {
+                                    AnimatedDialog.show(
+                                      context,
+                                      title: 'Reset Password — Coming Soon',
+                                      message:
+                                          'Self-service password reset via email is coming soon. Please contact your organizer or admin if you need help signing in.',
+                                      icon: Icons.lock_reset_rounded,
+                                      color: AppPalette.violet,
+                                    );
+                                  },
+                                  child: Text(
+                                    'Forgot password?',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 14),
                               GradientButton(
                                 label: 'Sign In',
                                 icon: Icons.arrow_forward_rounded,

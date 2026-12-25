@@ -30,6 +30,10 @@ class AdminService {
     await dio.patch('/admin/events/$eventId/close-registration');
   }
 
+  Future<void> reopenRegistration(String eventId) async {
+    await dio.patch('/admin/events/$eventId/reopen-registration');
+  }
+
   Future<List<Map<String, dynamic>>> getEventRegistrations(String eventId) async {
     final response = await dio.get('/admin/events/$eventId/registrations');
     return List<Map<String, dynamic>>.from(response.data['data']);

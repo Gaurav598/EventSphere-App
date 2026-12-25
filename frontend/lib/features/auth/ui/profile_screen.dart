@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:frontend/features/auth/providers/auth_provider.dart';
+import 'package:frontend/features/events/providers/event_provider.dart';
+import 'package:frontend/features/tickets/providers/ticket_provider.dart';
 import 'package:frontend/shared/widgets/animated_toast.dart';
 import 'package:frontend/shared/widgets/motion_primitives.dart';
 
@@ -72,6 +75,73 @@ class _ProfileScreenState extends State<ProfileScreen> {
           isError: true,
         );
       }
+    }
+  }
+
+  Future<void> _confirmDeleteAccount() async {
+    final passwordController = TextEditingController();
+    final enteredPassword = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Account Permanently'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'This will permanently delete your account, cancel active registrations/passes, and remove any events you host. Enter your current password to confirm.',
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: passwordController,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Current Password',
+                prefixIcon: Icon(Icons.lock_outline_rounded),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppPalette.crimson,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () =>
+                Navigator.of(ctx).pop(passwordController.text.trim()),
+            child: const Text('Delete Account'),
+          ),
+        ],
+      ),
+    );
+    passwordController.dispose();
+
+    if (enteredPassword == null || enteredPassword.isEmpty || !mounted) return;
+    final authProvider = context.read<AuthProvider>();
+    final ticketProvider = context.read<TicketProvider>();
+    final eventProvider = context.read<EventProvider>();
+    final ok = await authProvider.deleteAccount(enteredPassword);
+    if (!mounted) return;
+    if (ok) {
+      ticketProvider.clear();
+      eventProvider.clearPrivateCodes();
+      AnimatedToast.show(
+        context,
+        message: 'Account deleted permanently.',
+        isError: false,
+      );
+      context.go('/login');
+    } else {
+      AnimatedToast.show(
+        context,
+        message: authProvider.error ?? 'Failed to delete account',
+        isError: true,
+      );
     }
   }
 
@@ -284,6 +354,60 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           icon: Icons.check_rounded,
                           isLoading: authProvider.isLoading,
                           onPressed: _submit,
+                        ),
+                      ),
+                      const SizedBox(height: 22),
+                      StaggeredEntrance(
+                        index: 4,
+                        child: GlassCard(
+                          padding: const EdgeInsets.all(20),
+                          border: Border.all(
+                            color: AppPalette.crimson.withValues(alpha: 0.35),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'DANGER ZONE',
+                                style: GoogleFonts.spaceGrotesk(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1.4,
+                                  color: AppPalette.crimson,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                authProvider.isAdmin
+                                    ? 'Permanently delete your organizer account, hosted events, and all associated passes.'
+                                    : 'Permanently delete your account, active registrations, and issued QR passes.',
+                                style: theme.textTheme.bodySmall,
+                              ),
+                              const SizedBox(height: 14),
+                              SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: AppPalette.crimson,
+                                    side: BorderSide(
+                                      color: AppPalette.crimson
+                                          .withValues(alpha: 0.55),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 13,
+                                    ),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.delete_forever_rounded,
+                                  ),
+                                  label: const Text('Delete Account'),
+                                  onPressed: authProvider.isLoading
+                                      ? null
+                                      : _confirmDeleteAccount,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
