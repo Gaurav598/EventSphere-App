@@ -1,6 +1,6 @@
 # Manual Testing Guide
 
-Automated suites (`17/17` backend `pytest` and `1/1` Flutter smoke test) passed on 2026-12-25. The end-to-end manual scenarios below are still awaiting user execution and are not marked passed by this document.
+Automated suites (`22/22` backend `pytest` and `1/1` Flutter smoke test; `0 errors / 0 warnings` in `flutter analyze`) passed on 2026-12-25. The end-to-end manual scenarios below are ready for final walkthrough.
 
 ## Environment and accounts
 
@@ -104,3 +104,26 @@ Actions: open a ready ticket online once, disconnect network, reopen it, then re
 Expected: attendee sees a clear “offline copy” warning; scanner still requires backend validation. Logging out removes cached tickets.
 
 Failure symptoms: offline display marks attendance, a cancelled ticket is shown after a server rejection, or one user's cached ticket is visible after logout.
+
+## 11. Post-confirmation cancellation, screenshot QR & re-registration
+
+Actions:
+1. Public event: register, screenshot the generated QR pass, have Organizer cancel the spot, try scanning the screenshot, then re-register as the attendee and scan both the old screenshot and the new QR pass.
+2. Private event: register with invite code (verify it does **not** appear on Discovery dashboard while pending and re-entering invite code shows `Pending Approval`). Approve as Organizer (verify instant dashboard appearance & `READY` QR). Cancel as Organizer (verify event disappears from dashboard & QR hides immediately). Re-register with the same invite code (verify it returns to `pending` with no ticket until approved again).
+
+Expected: old screenshot QR is always rejected (`409 INVALID_TICKET`); new QR after re-registration/re-approval succeeds (`checked_in`).
+
+## 12. Reopen closed event
+
+Actions: Organizer closes registration on an event whose `registrationDeadline` is in the future, then taps `Reopen`. Repeat for an event whose deadline has passed.
+
+Expected: before deadline, event switches back to `OPEN` and attendees can register again. After deadline, `Reopen` is replaced by `Deadline Passed` and backend returns `400 REGISTRATION_DEADLINE_PASSED`.
+
+## 13. Pass Wallet, Delete Account & Forgot Password
+
+Actions:
+1. Open **Pass Wallet** from the top bar ticket icon (check live active badge count, Next-Up countdown hero card, `Passes` / `Requests` / `History` tabs, search, `.ics` calendar export, and `Register Again` on cancelled history items).
+2. On Login screen, tap `Forgot password?` and verify the `Coming Soon` dialog opens cleanly.
+3. On Profile & Security, tap `Delete Account`, test wrong password (rejected `401`), then confirm with current password.
+
+Expected: account is removed, active seats released, issued tickets invalidated, local session cleared, and user redirected to `/login`.

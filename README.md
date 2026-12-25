@@ -12,6 +12,16 @@ A production-grade Event Management Platform where organizations create and mana
 - **JWT (JSON Web Tokens)**: Used for stateless, secure authentication. It allows horizontal scaling of the backend API without managing session state in a centralized database.
 - **Persistent ticket worker**: Ticket jobs are stored in MongoDB before registration responses return. An in-process worker leases and retries those jobs; FastAPI `BackgroundTasks` is only an immediate fast path.
 
+## Key Features
+
+- **Luxury "Obsidian Editorial & Kinetic Glass" UI/UX**: Fully redesigned cross-platform Flutter app (`EventSphere`) with obsidian `#07080D` theme, Plus Jakarta Sans & Space Grotesk typography, shimmer skeletons, smooth route transitions, animated branding/splash across Web, Android, iOS, macOS, Windows, and Linux.
+- **Smart Pass Wallet (`My Passes`)**: Next-Up featured boarding-pass hero card with live countdown, `Passes` / `Requests` / `History` tabs, search, live active-pass badge count, `.ics` calendar export, and 1-tap `Register Again`.
+- **Public & Private Events**: Invite-only private events stay hidden from the attendee Discovery dashboard until approved by the organizer; re-entering the invite code shows real registration status (`Pending Approval`, `Registered + View QR Pass`, `Cancelled`). Organizers can close and **reopen** registrations anytime before the registration deadline passes.
+- **Instant Signed QR Passes & Bulletproof Revocation**: v2 HMAC-SHA256 QR payloads include a random 96-bit `nonce` so cancelled/removed attendees' saved screenshots stay permanently invalid even after re-registration. Confirmed registrations issue tickets immediately via fast-path + durable MongoDB `ticket_jobs` worker.
+- **Safe Re-Registration & Waitlists**: Cancelled spots (`admin` or `attendee`) release capacity, promote the next waitlisted guest atomically, invalidate old QR codes, and allow clean re-registration (public → confirmed/waitlisted; private → pending approval).
+- **Live Real-Time Sync**: WebSocket updates (`REGISTRATION_UPDATE`, `EVENT_UPDATE`, `TICKET_READY`) automatically refresh attendee dashboards, Pass Wallet, ticket screens (instant live revocation), and organizer attendee lists.
+- **Account & Security**: Argon2 password hashing, strict JWT verification, Redis rate limiting, organizer signup code protection, self-service **Delete Account** with password verification and full cascade cleanup, and a Login **Forgot password?** ("Coming Soon") placeholder.
+
 ## Tech Stack
 | Layer | Technology |
 |---|---|
@@ -59,13 +69,13 @@ The `docker-compose.override.yml` is automatically used by Docker Compose to bin
 ## Testing
 
 ### Backend
-To run tests locally within the container (verified: **17/17 passing** on 2026-12-25):
+To run tests locally within the container (verified: **22/22 passing** on 2026-12-25):
 ```bash
 docker compose exec fastapi pytest -v
 ```
 
 ### Frontend
-Verified on 2026-12-25 (`flutter analyze`: 0 compile errors; `flutter test`: **1/1 passing**):
+Verified on 2026-12-25 (`flutter analyze --no-pub`: **0 errors, 0 warnings**, 50 info notices; `flutter test --no-pub`: **1/1 passing**):
 ```bash
 cd frontend
 flutter analyze

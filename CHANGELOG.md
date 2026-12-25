@@ -1,5 +1,34 @@
 # Changelog
 
+## UI/UX Redesign, Branding, Pass Wallet & Lifecycle Fixes — 2026-12-25 (`bd8d335`)
+
+### Added
+- **Obsidian Editorial & Kinetic Glass UI/UX Redesign** (`frontend/lib/shared/widgets/motion_primitives.dart`, `theme.dart`, `main.dart`, all 13 screens & 7 shared widgets): obsidian `#07080D` dark aesthetic, violet/mint aurora mesh backgrounds, glass cards, shimmer loading skeletons, perforated holographic boarding-pass QR tickets, tactile press scaling, staggered entrance choreography, and smooth page transitions.
+- **Complete EventSphere Branding**: custom 2x-supersampled orbital globe emblem (`assets/images/app_logo.png`), luxury aurora stage artwork (`assets/images/auth_bg.png`), web favicon & PWA icons, animated obsidian web splash loader (`web/index.html`, `web/manifest.json`), native dark Android splash & launcher mipmaps, Windows `.ico`, and consistent `EventSphere` app name across Web, Android, iOS, macOS, Windows, and Linux.
+- **Smart Pass Wallet (`My Passes`)** (`my_tickets_screen.dart`, `event_list_screen.dart`): Next-Up hero pass card with countdown, `Passes` / `Requests` / `History` tabs, search bar (3+ items), KPI strip, `.ics` calendar action, 1-tap `Register Again` on cancelled items, and live active-pass badge count on the Discovery top bar.
+- **Reopen Closed Event** (`PATCH /api/v1/admin/events/{id}/reopen-registration`): organizers can reopen closed events until `registrationDeadline` passes (`400 REGISTRATION_DEADLINE_PASSED` / `EVENT_STARTED` enforced server-side).
+- **Self-Service Delete Account** (`DELETE /api/v1/auth/me`, `profile_screen.dart`): password-confirmed deletion with full cleanup of active registrations, capacity release, waitlist promotion, ticket invalidation, favorites, and soft-deletion of owned organizer events.
+- **Forgot Password Placeholder** (`login_screen.dart`): clean `Reset Password — Coming Soon` dialog.
+- **v2 Cryptographic QR Nonces** (`backend/app/core/security.py`, `ticket_generator.py`): fresh 96-bit random `nonce` per issued ticket and incremented `ticketVersion` so revoked screenshots remain permanently invalid even after same-second re-registration (legacy v1 verification preserved).
+- **Live Scanner Result Overlay** (`qr_scanner_screen.dart`): unmistakable green `VALID PASS` / red `INVALID / REVOKED PASS` overlay.
+
+### Fixed
+- **Instant ticket generation**: fast-path `process_ticket_job` on both public registration and admin approval so responses return `ticketStatus: "READY"` immediately without polling lag.
+- **Ticket job reset bug** (`ticket_queue.py`): `enqueue_ticket` now resets `cancelled`, `failed`, `retryable`, and `completed`-without-valid-ticket jobs back to `pending`, and `process_ticket_job` checks `isValid: True`.
+- **Safe re-registration after cancellation** (`registration_service.py`): cancelled registrations atomically transition back to `pending` (private) or `processing` (public) instead of throwing `409 ALREADY_REGISTERED`. Rejected requests remain blocked (`409 REGISTRATION_REJECTED`).
+- **Private approval dashboard visibility & invite re-entry** (`event_list_screen.dart`, `event_details_screen.dart`): approved private events merge onto the attendee's Discovery dashboard automatically while pending/cancelled/rejected stay hidden; re-entering the invite code shows real registration status and includes an inline code prompt if missing.
+- **Real-time WebSocket sync** (`ticket_provider.dart`, `event_registrations_screen.dart`, `admin_service.py`, `ticket_queue.py`): live updates for `REGISTRATION_UPDATE`, `EVENT_UPDATE`, and `TICKET_READY`, plus instant live QR revocation and offline cache wiping when rejected by the server.
+- **Flutter Android startup binding bug** (`main.dart`, `auth_provider.dart`): added `WidgetsFlutterBinding.ensureInitialized()` and `try/finally` hardening so `SecureStorage` never hangs Android startup on the splash screen.
+- **Cache invalidation, invite normalization & account switching** (`admin_service.py`, `event_service.py`, `my_tickets_screen.dart`): added missing `invalidate_event_cache()` calls, trimmed/uppercased invite codes, hid empty `PopupMenuButton` on history items, and cleared `TicketProvider` / private invite codes on logout.
+
+### Verification status
+- Backend `docker exec eventsphere-app-fastapi-1 pytest -v`: **22/22 passed** (2 deprecation/config warnings).
+- Live `GET http://localhost:8000/health`: `{"status":"ok","version":"1.0.0","checks":{"mongodb":"ok","redis":"ok"}}`.
+- Frontend `flutter analyze --no-pub`: **0 errors, 0 warnings** (`50 info` notices).
+- Frontend `flutter test --no-pub`: **1/1 passed** (`App smoke test`).
+- Web Docker container (`http://localhost:8085/`): rebuilt & verified HTTP `200`.
+- Android APK (`emulator-5554`): rebuilt, installed & verified live with zero startup errors.
+
 ## Verification, fixes & Docker/stack audit — 2026-12-25
 
 ### Fixed
