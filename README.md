@@ -37,34 +37,58 @@ A production-grade Event Management Platform where organizations create and mana
 - Flutter SDK (for mobile/web development)
 - Python 3.11+ (for local backend development)
 
-## Installation & Setup
+## Installation & Setup (Windows / macOS / Linux)
+
+### Option A: One-Command Docker Quickstart (Recommended — No Flutter/Python needed)
+
+Works identically on **Windows, macOS (Intel & Apple Silicon), and Linux**:
 
 1. **Clone the repository:**
    ```bash
-   git clone <repository_url>
-   cd eventsphere
+   git clone https://github.com/Gaurav598/EventSphere-App.git
+   cd EventSphere-App
    ```
 
-2. **Configure the environment:**
-   ```bash
-   cp .env.example .env
-   ```
-   Set a strong `JWT_SECRET`, a private `ORGANIZER_SIGNUP_CODE` (minimum 12 characters), and `CHECKIN_GRACE_HOURS` (default `12`). Default `CORS_ORIGINS` allows `localhost`/`127.0.0.1` on ports `80`, `3000`, and `8085`.
+2. **Create `.env` from `.env.example`:**
+   - **macOS / Linux:**
+     ```bash
+     cp .env.example .env
+     ```
+   - **Windows (PowerShell):**
+     ```powershell
+     Copy-Item .env.example .env
+     ```
+   *(Optional)* Edit `.env` to set your own `JWT_SECRET`, `ORGANIZER_SIGNUP_CODE` (minimum 12 characters), and `CHECKIN_GRACE_HOURS` (default `12`). Default `CORS_ORIGINS` allows `localhost`/`127.0.0.1` on ports `80`, `3000`, and `8085`.
 
-3. **Start the application:**
+3. **Start all services (MongoDB, Redis, FastAPI, Web Frontend):**
    ```bash
    docker compose up --build -d
    ```
 
-## Local Development
-The `docker-compose.override.yml` is automatically used by Docker Compose to bind-mount the backend directory into the container. Code changes to the FastAPI backend will trigger an automatic reload via uvicorn.
+4. **Open the app:**
+   - **Web App**: `http://localhost:8085`
+   - **API Swagger Docs**: `http://localhost:8000/docs`
+   - **Health Check**: `http://localhost:8000/health`
 
-- **API Base URL**: `http://localhost:8000/api/v1`
-- **API Interactive Docs (Swagger)**: `http://localhost:8000/docs`
-- **Health Check**: `http://localhost:8000/health`
-- **Web Frontend (Docker Compose)**: `http://localhost:8085` (Nginx with SPA fallback for `go_router`)
-- **Web Frontend (Flutter Dev Server)**: `cd frontend && flutter run -d chrome --web-port=3000`
-- **Android Emulator Setup (Flutter 3.50.4 / Dart 3.14.4)**: Android SDK platforms `android-35` and `android-36`, `build-tools 36.0.0`, `NDK 28.2.13676358`, and `CMake 3.22.1`; project uses Gradle `9.5.0-bin`, AGP `9.3.1`, Kotlin `2.4.20`, and `kotlin.incremental=false` (fixes Windows cross-drive incremental Kotlin cache errors).
+### Option B: Run Flutter Locally (Android / iOS / Web / Desktop)
+
+Keep the backend running via `docker compose up -d mongodb redis fastapi`, then:
+
+1. **Prerequisites**: Flutter `3.50+` (Dart `3.12+`) and Android Studio (for Android) or Xcode + CocoaPods (for iOS/macOS).
+   - **Windows only**: Enable Developer Mode once (`start ms-settings:developers`) so Flutter plugin symlinks work.
+2. **Install & run from `frontend/`** (note: always run Flutter commands inside `frontend/`, not repo root):
+   ```bash
+   cd frontend
+   flutter pub get
+   flutter run -d chrome --web-port=3000   # Web dev server
+   flutter run                             # Connected Android/iOS emulator or device
+   ```
+3. **Physical phone / custom backend URL**:
+   ```bash
+   flutter run --dart-define=API_BASE_URL=http://<YOUR_LAN_IP>:8000/api/v1
+   ```
+   *(Android Emulator automatically uses `http://10.0.2.2:8000/api/v1`; iOS Simulator & Web automatically use `http://127.0.0.1:8000/api/v1`.)*
+4. **Android Gradle notes**: Configured with Gradle `9.5.0-bin`, AGP `9.3.1`, Kotlin `2.4.20`, `kotlin.incremental=false` (avoids Windows cross-drive cache locks), and automatic SDK/NDK/CMake download enabled so fresh machines don't need manual SDK hunting.
 
 ## Testing
 
@@ -93,8 +117,7 @@ Upgrade-specific references are in [`ARCHITECTURE.md`](./ARCHITECTURE.md),
 - `/backend`: FastAPI application source code, models, routers, and services.
 - `/frontend`: Flutter application, providers, UI screens, and core networking.
 - `/docs`: Markdown files for system architecture, database design, and feature requirements.
-- `docker-compose.yml`: Production-ready service definitions.
-- `docker-compose.override.yml`: Local development overrides (bind mounts).
+- `docker-compose.yml`: Full-stack service definitions (MongoDB, Redis, FastAPI, Nginx Flutter Web).
 
 ## Screenshots
 *(Insert screenshots of the User and Admin flows here)*
