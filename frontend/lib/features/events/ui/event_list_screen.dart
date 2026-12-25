@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
-import 'package:frontend/features/events/providers/event_provider.dart';
+import 'package:frontend/core/theme_provider.dart';
 import 'package:frontend/features/auth/providers/auth_provider.dart';
-import 'package:frontend/shared/widgets/loading_view.dart';
-import 'package:frontend/shared/widgets/error_view.dart';
-import 'package:frontend/shared/widgets/empty_state_view.dart';
+import 'package:frontend/features/events/providers/event_provider.dart';
 import 'package:frontend/shared/widgets/animated_confirm_dialog.dart';
 import 'package:frontend/shared/widgets/animated_toast.dart';
+import 'package:frontend/shared/widgets/empty_state_view.dart';
+import 'package:frontend/shared/widgets/error_view.dart';
 import 'package:frontend/shared/widgets/event_card.dart';
-import 'package:frontend/core/theme_provider.dart';
+import 'package:frontend/shared/widgets/loading_view.dart';
+import 'package:frontend/shared/widgets/motion_primitives.dart';
 
 class EventListScreen extends StatefulWidget {
   const EventListScreen({super.key});
@@ -21,7 +24,14 @@ class EventListScreen extends StatefulWidget {
 class _EventListScreenState extends State<EventListScreen> {
   final _searchController = TextEditingController();
   String _selectedCategory = 'All';
-  final List<String> _categories = ['All', 'Conference', 'Workshop', 'Meetup', 'Social', 'Other'];
+  final List<String> _categories = [
+    'All',
+    'Conference',
+    'Workshop',
+    'Meetup',
+    'Social',
+    'Other',
+  ];
   DateTime? _dateFrom;
   DateTime? _dateTo;
   bool _favoritesOnly = false;
@@ -35,21 +45,28 @@ class _EventListScreenState extends State<EventListScreen> {
     });
   }
 
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
   Future<void> _refreshEvents() async {
     final query = _searchController.text.trim();
     if (query.isNotEmpty) {
       await context.read<EventProvider>().searchEvents(
-        query,
-        dateFrom: _dateFrom,
-        dateTo: _dateTo,
-      );
+            query,
+            dateFrom: _dateFrom,
+            dateTo: _dateTo,
+          );
       return;
     }
     await context.read<EventProvider>().fetchEvents(
-      category: _selectedCategory == 'All' ? null : _selectedCategory.toLowerCase(),
-      dateFrom: _dateFrom,
-      dateTo: _dateTo,
-    );
+          category:
+              _selectedCategory == 'All' ? null : _selectedCategory.toLowerCase(),
+          dateFrom: _dateFrom,
+          dateTo: _dateTo,
+        );
   }
 
   @override
@@ -58,303 +75,714 @@ class _EventListScreenState extends State<EventListScreen> {
     final authProvider = context.watch<AuthProvider>();
     final themeProvider = context.watch<ThemeProvider>();
     final theme = Theme.of(context);
-    final visibleEvents = _favoritesOnly ? eventProvider.favoriteEvents : eventProvider.events;
-    
-    final user = authProvider.user;
-    final userName = user?.name.split(' ').first ?? 'Guest';
+    final isDark = theme.brightness == Brightness.dark;
+    final visibleEvents =
+        _favoritesOnly ? eventProvider.favoriteEvents : eventProvider.events;
+    final userName = authProvider.user?.name.split(' ').first ?? 'Guest';
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('EventSphere'),
-        actions: [
-          IconButton(
-            icon: Icon(_favoritesOnly ? Icons.bookmark : Icons.bookmark_border),
-            tooltip: _favoritesOnly ? 'Show all events' : 'Show favorites',
-            onPressed: () => setState(() => _favoritesOnly = !_favoritesOnly),
-          ),
-          IconButton(
-            icon: const Icon(Icons.vpn_key),
-            tooltip: 'Join Private Event',
-            onPressed: () => _showJoinPrivateDialog(context),
-          ),
-          IconButton(
-            icon: const Icon(Icons.confirmation_num),
-            onPressed: () => context.push('/tickets'),
-          ),
-          IconButton(
-            icon: Icon(themeProvider.isDarkMode ? Icons.light_mode : Icons.dark_mode),
-            onPressed: () => themeProvider.toggleTheme(),
-          ),
-          IconButton(
-            icon: const Icon(Icons.person),
-            onPressed: () => context.push('/profile'),
-          ),
-          IconButton(
-            icon: const Icon(Icons.logout),
-            onPressed: () async {
-              final confirm = await AnimatedConfirmDialog.show(
-                context,
-                title: 'Logout',
-                message: 'Are you sure you want to logout?',
-                icon: Icons.logout,
-                color: theme.colorScheme.error,
-              );
-              if (confirm && context.mounted) {
-                authProvider.logout();
-                context.go('/login');
-              }
-            },
-          ),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: _refreshEvents,
-        child: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Hello, $userName! 👋', style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 8),
-                    Text('Find events that match your interests', style: theme.textTheme.bodyLarge),
-                    const SizedBox(height: 24),
+      body: AmbientMeshBackground(
+        intensity: 0.55,
+        child: SafeArea(
+          child: RefreshIndicator(
+            color: AppPalette.violet,
+            onRefresh: _refreshEvents,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                final crossAxisCount = width >= 1120
+                    ? 3
+                    : width >= 720
+                        ? 2
+                        : 1;
+                final horizontalPad = width >= 960 ? 32.0 : 18.0;
 
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            icon: const Icon(Icons.date_range),
-                            label: Text(_dateFrom == null ? 'Any date' : '${_dateFrom!.day}/${_dateFrom!.month}/${_dateFrom!.year} onward'),
-                            onPressed: () async {
-                              final picked = await showDatePicker(
-                                context: context,
-                                initialDate: _dateFrom ?? DateTime.now(),
-                                firstDate: DateTime.now(),
-                                lastDate: DateTime.now().add(const Duration(days: 730)),
-                              );
-                              if (picked != null && mounted) {
-                                setState(() {
-                                  _dateFrom = picked;
-                                  _dateTo = null;
-                                });
-                                _refreshEvents();
-                              }
-                            },
-                          ),
+                return CustomScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    // Top Editorial Nav Bar
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          horizontalPad,
+                          14,
+                          horizontalPad,
+                          8,
                         ),
-                        if (_dateFrom != null)
-                          IconButton(
-                            tooltip: 'Clear date filter',
-                            icon: const Icon(Icons.clear),
-                            onPressed: () {
-                              setState(() {
-                                _dateFrom = null;
-                                _dateTo = null;
-                              });
-                              _refreshEvents();
-                            },
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    
-                    // Search Bar
-                    TextField(
-                      controller: _searchController,
-                      decoration: InputDecoration(
-                        hintText: 'Search events...',
-                        prefixIcon: const Icon(Icons.search),
-                        suffixIcon: _searchController.text.isNotEmpty ? IconButton(
-                          icon: const Icon(Icons.clear),
-                          onPressed: () {
-                            _searchController.clear();
-                            _refreshEvents();
-                            setState(() {});
-                          },
-                        ) : null,
-                      ),
-                      onChanged: (_) => setState(() {}),
-                      onSubmitted: (query) => eventProvider.searchEvents(query, dateFrom: _dateFrom, dateTo: _dateTo),
-                    ),
-                    const SizedBox(height: 24),
-                    
-                    // Category Filters
-                    SizedBox(
-                      height: 40,
-                      child: ListView.builder(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: _categories.length,
-                        itemBuilder: (context, index) {
-                          final category = _categories[index];
-                          final isSelected = _selectedCategory == category;
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 8.0),
-                            child: FilterChip(
-                              label: Text(category),
-                              selected: isSelected,
-                              onSelected: (selected) {
-                                setState(() => _selectedCategory = category);
-                                _refreshEvents();
-                              },
-                              selectedColor: theme.colorScheme.primary.withOpacity(0.2),
-                              checkmarkColor: theme.colorScheme.primary,
+                        child: Row(
+                          children: [
+                            const BrandLogoBadge(
+                              size: 38,
+                              borderRadius: 12,
+                              glowIntensity: 0.32,
                             ),
-                          );
-                        },
+                            const SizedBox(width: 11),
+                            Expanded(
+                              child: Text(
+                                'EventSphere',
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  letterSpacing: -0.5,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            GlassIconButton(
+                              icon: _favoritesOnly
+                                  ? Icons.bookmark_rounded
+                                  : Icons.bookmark_border_rounded,
+                              tooltip: _favoritesOnly
+                                  ? 'Show all events'
+                                  : 'Show favorites',
+                              active: _favoritesOnly,
+                              onPressed: () =>
+                                  setState(() => _favoritesOnly = !_favoritesOnly),
+                            ),
+                            const SizedBox(width: 8),
+                            GlassIconButton(
+                              icon: Icons.vpn_key_rounded,
+                              tooltip: 'Join Private Event',
+                              onPressed: () => _showJoinPrivateDialog(context),
+                            ),
+                            const SizedBox(width: 8),
+                            GlassIconButton(
+                              icon: Icons.confirmation_num_rounded,
+                              tooltip: 'My Passes',
+                              onPressed: () => context.push('/tickets'),
+                            ),
+                            const SizedBox(width: 8),
+                            GlassIconButton(
+                              icon: themeProvider.isDarkMode
+                                  ? Icons.light_mode_rounded
+                                  : Icons.dark_mode_rounded,
+                              tooltip: 'Toggle theme',
+                              onPressed: themeProvider.toggleTheme,
+                            ),
+                            const SizedBox(width: 8),
+                            PopupMenuButton<String>(
+                              tooltip: 'Account',
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              onSelected: (value) async {
+                                if (value == 'profile') {
+                                  context.push('/profile');
+                                } else if (value == 'logout') {
+                                  final confirm =
+                                      await AnimatedConfirmDialog.show(
+                                    context,
+                                    title: 'Sign Out',
+                                    message:
+                                        'Are you sure you want to sign out of EventSphere?',
+                                    icon: Icons.logout_rounded,
+                                    color: AppPalette.crimson,
+                                    confirmText: 'Sign Out',
+                                  );
+                                  if (confirm && context.mounted) {
+                                    await authProvider.logout();
+                                    if (context.mounted) context.go('/login');
+                                  }
+                                }
+                              },
+                              itemBuilder: (_) => const [
+                                PopupMenuItem(
+                                  value: 'profile',
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.person_outline_rounded, size: 19),
+                                      SizedBox(width: 10),
+                                      Text('Profile & Security'),
+                                    ],
+                                  ),
+                                ),
+                                PopupMenuItem(
+                                  value: 'logout',
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.logout_rounded,
+                                        size: 19,
+                                        color: AppPalette.crimson,
+                                      ),
+                                      SizedBox(width: 10),
+                                      Text(
+                                        'Sign Out',
+                                        style: TextStyle(color: AppPalette.crimson),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                              child: Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(13),
+                                  gradient: LinearGradient(
+                                    colors: [
+                                      AppPalette.violet.withValues(alpha: 0.25),
+                                      AppPalette.mint.withValues(alpha: 0.18),
+                                    ],
+                                  ),
+                                  border: Border.all(
+                                    color: AppPalette.violet.withValues(alpha: 0.4),
+                                  ),
+                                ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  userName.isNotEmpty
+                                      ? userName[0].toUpperCase()
+                                      : 'G',
+                                  style: GoogleFonts.spaceGrotesk(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 15,
+                                    color: theme.colorScheme.primary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 24),
-                    
-                    Text('Upcoming Events', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 16),
-                  ],
-                ),
-              ),
-            ),
-            
-            // Events List
-            if (eventProvider.isLoading)
-              const SliverFillRemaining(child: LoadingView())
-            else if (eventProvider.error != null)
-              SliverFillRemaining(
-                child: ErrorView(
-                  message: eventProvider.error!,
-                  onRetry: _refreshEvents,
-                ),
-              )
-            else if (visibleEvents.isEmpty)
-              const SliverFillRemaining(
-                child: EmptyStateView(message: 'No events found for this category or search.',
-                  icon: Icons.event_busy,
-                ),
-              )
-            else
-              SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                sliver: SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                      final event = visibleEvents[index];
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 16.0),
-                        child: EventCard(
-                          event: event,
-                          onTap: () => context.push('/events/${event.id}'),
-                          isFavorite: eventProvider.isFavorite(event.id),
-                          onFavoriteToggle: () async {
-                            final updated = await context.read<EventProvider>().toggleFavorite(event.id);
-                            if (!context.mounted) return;
-                            AnimatedToast.show(
-                              context,
-                              message: updated ? 'Favorites updated' : 'Could not update favorites',
-                              isError: !updated,
-                            );
-                          },
+
+                    // Hero Heading + Search & Filters
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          horizontalPad,
+                          18,
+                          horizontalPad,
+                          8,
                         ),
-                      );
-                    },
-                    childCount: visibleEvents.length,
-                  ),
-                ),
-              ),
-            if (!_favoritesOnly && eventProvider.pagination != null && eventProvider.pagination!.totalPages > 1)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      IconButton(
-                        tooltip: 'Previous page',
-                        onPressed: eventProvider.pagination!.page > 1
-                            ? () => _searchController.text.trim().isNotEmpty
-                                ? context.read<EventProvider>().searchEvents(
-                                      _searchController.text.trim(),
-                                      page: eventProvider.pagination!.page - 1,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _favoritesOnly
+                                  ? 'Saved collection'
+                                  : 'Hello, $userName',
+                              style: theme.textTheme.displaySmall,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              _favoritesOnly
+                                  ? 'Events you bookmarked across EventSphere'
+                                  : 'Discover curated conferences, workshops & live meetups',
+                              style: theme.textTheme.bodyMedium,
+                            ),
+                            const SizedBox(height: 22),
+
+                            // Search + Date Filter Row
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: _searchController,
+                                    decoration: InputDecoration(
+                                      hintText: 'Search events, cities, categories...',
+                                      prefixIcon: const Icon(Icons.search_rounded),
+                                      suffixIcon: _searchController.text.isNotEmpty
+                                          ? IconButton(
+                                              icon: const Icon(Icons.close_rounded),
+                                              onPressed: () {
+                                                _searchController.clear();
+                                                _refreshEvents();
+                                                setState(() {});
+                                              },
+                                            )
+                                          : null,
+                                    ),
+                                    onChanged: (_) => setState(() {}),
+                                    onSubmitted: (query) =>
+                                        eventProvider.searchEvents(
+                                      query,
                                       dateFrom: _dateFrom,
                                       dateTo: _dateTo,
-                                    )
-                                : context.read<EventProvider>().fetchEvents(
-                                      page: eventProvider.pagination!.page - 1,
-                                      category: _selectedCategory == 'All' ? null : _selectedCategory.toLowerCase(),
-                                      dateFrom: _dateFrom,
-                                      dateTo: _dateTo,
-                                    )
-                            : null,
-                        icon: const Icon(Icons.chevron_left),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                TactileScale(
+                                  onTap: () async {
+                                    final today =
+                                        DateUtils.dateOnly(DateTime.now());
+                                    final picked = await showDatePicker(
+                                      context: context,
+                                      initialDate: _dateFrom ?? today,
+                                      firstDate: today,
+                                      lastDate:
+                                          today.add(const Duration(days: 730)),
+                                    );
+                                    if (picked != null && mounted) {
+                                      setState(() {
+                                        _dateFrom = picked;
+                                        _dateTo = null;
+                                      });
+                                      _refreshEvents();
+                                    }
+                                  },
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 220),
+                                    height: 54,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: _dateFrom != null
+                                          ? AppPalette.violet.withValues(alpha: 0.16)
+                                          : (isDark
+                                              ? Colors.white.withValues(alpha: 0.045)
+                                              : const Color(0xFFF1F3F9)),
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                        color: _dateFrom != null
+                                            ? AppPalette.violet.withValues(alpha: 0.5)
+                                            : theme.colorScheme.outline,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.calendar_month_rounded,
+                                          size: 19,
+                                          color: _dateFrom != null
+                                              ? AppPalette.violet
+                                              : theme.colorScheme.onSurfaceVariant,
+                                        ),
+                                        if (_dateFrom != null) ...[
+                                          const SizedBox(width: 7),
+                                          Text(
+                                            DateFormat('d MMM').format(_dateFrom!),
+                                            style: GoogleFonts.spaceGrotesk(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppPalette.violet,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          GestureDetector(
+                                            onTap: () {
+                                              setState(() {
+                                                _dateFrom = null;
+                                                _dateTo = null;
+                                              });
+                                              _refreshEvents();
+                                            },
+                                            child: const Icon(
+                                              Icons.close_rounded,
+                                              size: 16,
+                                              color: AppPalette.violet,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 18),
+
+                            // Animated Category Pills
+                            if (!_favoritesOnly) ...[
+                              SizedBox(
+                                height: 40,
+                                child: ListView.separated(
+                                  scrollDirection: Axis.horizontal,
+                                  itemCount: _categories.length,
+                                  separatorBuilder: (_, __) =>
+                                      const SizedBox(width: 8),
+                                  itemBuilder: (context, index) {
+                                    final category = _categories[index];
+                                    final isSelected =
+                                        _selectedCategory == category;
+                                    return TactileScale(
+                                      onTap: () {
+                                        setState(
+                                            () => _selectedCategory = category);
+                                        _refreshEvents();
+                                      },
+                                      pressedScale: 0.95,
+                                      child: AnimatedContainer(
+                                        duration:
+                                            const Duration(milliseconds: 220),
+                                        curve: Curves.easeOutCubic,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 16,
+                                          vertical: 9,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          gradient: isSelected
+                                              ? const LinearGradient(
+                                                  colors: [
+                                                    AppPalette.violet,
+                                                    AppPalette.violetDeep,
+                                                  ],
+                                                )
+                                              : null,
+                                          color: isSelected
+                                              ? null
+                                              : theme.colorScheme.surface,
+                                          border: Border.all(
+                                            color: isSelected
+                                                ? Colors.transparent
+                                                : theme.colorScheme.outline,
+                                          ),
+                                          boxShadow: isSelected
+                                              ? [
+                                                  BoxShadow(
+                                                    color: AppPalette.violet
+                                                        .withValues(alpha: 0.3),
+                                                    blurRadius: 12,
+                                                    offset: const Offset(0, 4),
+                                                  ),
+                                                ]
+                                              : null,
+                                        ),
+                                        child: Text(
+                                          category,
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                            color: isSelected
+                                                ? Colors.white
+                                                : theme.colorScheme
+                                                    .onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                              const SizedBox(height: 22),
+                            ],
+
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  _favoritesOnly
+                                      ? 'Bookmarked Events'
+                                      : 'Upcoming Experiences',
+                                  style: theme.textTheme.titleLarge,
+                                ),
+                                StatusPill(
+                                  label: '${visibleEvents.length} SHOWN',
+                                  color: AppPalette.violet,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                          ],
+                        ),
                       ),
-                      Text('Page ${eventProvider.pagination!.page} of ${eventProvider.pagination!.totalPages}'),
-                      IconButton(
-                        tooltip: 'Next page',
-                        onPressed: eventProvider.pagination!.page < eventProvider.pagination!.totalPages
-                            ? () => _searchController.text.trim().isNotEmpty
-                                ? context.read<EventProvider>().searchEvents(
-                                      _searchController.text.trim(),
-                                      page: eventProvider.pagination!.page + 1,
-                                      dateFrom: _dateFrom,
-                                      dateTo: _dateTo,
-                                    )
-                                : context.read<EventProvider>().fetchEvents(
-                                      page: eventProvider.pagination!.page + 1,
-                                      category: _selectedCategory == 'All' ? null : _selectedCategory.toLowerCase(),
-                                      dateFrom: _dateFrom,
-                                      dateTo: _dateTo,
-                                    )
-                            : null,
-                        icon: const Icon(Icons.chevron_right),
+                    ),
+
+                    // States / Event Grid or List
+                    if (eventProvider.isLoading)
+                      const SliverFillRemaining(child: LoadingView())
+                    else if (eventProvider.error != null)
+                      SliverFillRemaining(
+                        child: ErrorView(
+                          message: eventProvider.error!,
+                          onRetry: _refreshEvents,
+                        ),
+                      )
+                    else if (visibleEvents.isEmpty)
+                      SliverFillRemaining(
+                        child: EmptyStateView(
+                          message: _favoritesOnly
+                              ? 'No bookmarked events yet. Tap the bookmark icon on any event to save it.'
+                              : 'No events found for this category or search.',
+                          icon: _favoritesOnly
+                              ? Icons.bookmark_border_rounded
+                              : Icons.event_busy_rounded,
+                        ),
+                      )
+                    else if (crossAxisCount == 1)
+                      SliverPadding(
+                        padding: EdgeInsets.symmetric(horizontal: horizontalPad),
+                        sliver: SliverList(
+                          delegate: SliverChildBuilderDelegate(
+                            (context, index) {
+                              final event = visibleEvents[index];
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 18),
+                                child: StaggeredEntrance(
+                                  index: index,
+                                  child: EventCard(
+                                    event: event,
+                                    onTap: () =>
+                                        context.push('/events/${event.id}'),
+                                    isFavorite:
+                                        eventProvider.isFavorite(event.id),
+                                    onFavoriteToggle: () =>
+                                        _toggleFavorite(context, event.id),
+                                  ),
+                                ),
+                              );
+                            },
+                            childCount: visibleEvents.length,
+                          ),
+                        ),
+                      )
+                    else
+                      SliverPadding(
+                        padding: EdgeInsets.symmetric(horizontal: horizontalPad),
+                        sliver: SliverGrid(
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: crossAxisCount,
+                            crossAxisSpacing: 18,
+                            mainAxisSpacing: 18,
+                            mainAxisExtent: 382,
+                          ),
+                          delegate: SliverChildBuilderDelegate(
+                            (context, index) {
+                              final event = visibleEvents[index];
+                              return StaggeredEntrance(
+                                index: index,
+                                child: EventCard(
+                                  event: event,
+                                  onTap: () =>
+                                      context.push('/events/${event.id}'),
+                                  isFavorite: eventProvider.isFavorite(event.id),
+                                  onFavoriteToggle: () =>
+                                      _toggleFavorite(context, event.id),
+                                ),
+                              );
+                            },
+                            childCount: visibleEvents.length,
+                          ),
+                        ),
                       ),
-                    ],
-                  ),
-                ),
-              ),
-              
-            const SliverPadding(padding: EdgeInsets.only(bottom: 32)),
-          ],
+
+                    // Pagination Pill Bar
+                    if (!_favoritesOnly &&
+                        eventProvider.pagination != null &&
+                        eventProvider.pagination!.totalPages > 1)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 20),
+                          child: Center(
+                            child: GlassCard(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              borderRadius: 999,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    tooltip: 'Previous page',
+                                    onPressed:
+                                        eventProvider.pagination!.page > 1
+                                            ? () => _goToPage(
+                                                eventProvider.pagination!.page -
+                                                    1)
+                                            : null,
+                                    icon: const Icon(Icons.chevron_left_rounded),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                    ),
+                                    child: Text(
+                                      'Page ${eventProvider.pagination!.page} / ${eventProvider.pagination!.totalPages}',
+                                      style: GoogleFonts.spaceGrotesk(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Next page',
+                                    onPressed: eventProvider.pagination!.page <
+                                            eventProvider.pagination!.totalPages
+                                        ? () => _goToPage(
+                                            eventProvider.pagination!.page + 1)
+                                        : null,
+                                    icon:
+                                        const Icon(Icons.chevron_right_rounded),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+
+                    const SliverPadding(padding: EdgeInsets.only(bottom: 36)),
+                  ],
+                );
+              },
+            ),
+          ),
         ),
       ),
     );
   }
 
+  void _goToPage(int page) {
+    final query = _searchController.text.trim();
+    if (query.isNotEmpty) {
+      context.read<EventProvider>().searchEvents(
+            query,
+            page: page,
+            dateFrom: _dateFrom,
+            dateTo: _dateTo,
+          );
+    } else {
+      context.read<EventProvider>().fetchEvents(
+            page: page,
+            category:
+                _selectedCategory == 'All' ? null : _selectedCategory.toLowerCase(),
+            dateFrom: _dateFrom,
+            dateTo: _dateTo,
+          );
+    }
+  }
+
+  Future<void> _toggleFavorite(BuildContext context, String eventId) async {
+    final updated = await context.read<EventProvider>().toggleFavorite(eventId);
+    if (!context.mounted) return;
+    AnimatedToast.show(
+      context,
+      message: updated ? 'Favorites updated' : 'Could not update favorites',
+      isError: !updated,
+    );
+  }
+
   void _showJoinPrivateDialog(BuildContext context) {
     final codeController = TextEditingController();
-    showDialog(
+    showGeneralDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Join Private Event'),
-        content: TextField(
-          controller: codeController,
-          decoration: const InputDecoration(
-            hintText: 'Enter Invite Code (e.g. PRV-A1B2)',
-            border: OutlineInputBorder(),
+      barrierDismissible: true,
+      barrierLabel: 'Dismiss',
+      barrierColor: Colors.black.withValues(alpha: 0.65),
+      transitionDuration: const Duration(milliseconds: 280),
+      pageBuilder: (_, __, ___) => const SizedBox.shrink(),
+      transitionBuilder: (ctx, animation, _, __) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutBack,
+        );
+        return FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.9, end: 1.0).animate(curved),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 400),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: GlassCard(
+                      padding: const EdgeInsets.all(26),
+                      borderRadius: 28,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 44,
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(14),
+                                  color: AppPalette.violet.withValues(alpha: 0.16),
+                                ),
+                                child: const Icon(
+                                  Icons.vpn_key_rounded,
+                                  color: AppPalette.violet,
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Private Event Access',
+                                      style: Theme.of(ctx).textTheme.titleLarge,
+                                    ),
+                                    Text(
+                                      'Enter the organizer invite code',
+                                      style: Theme.of(ctx).textTheme.bodySmall,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 20),
+                          TextField(
+                            controller: codeController,
+                            textCapitalization: TextCapitalization.characters,
+                            style: GoogleFonts.spaceGrotesk(
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.5,
+                            ),
+                            decoration: const InputDecoration(
+                              hintText: 'PRV-XXXXXXXXXX',
+                              prefixIcon: Icon(Icons.lock_open_rounded),
+                            ),
+                          ),
+                          const SizedBox(height: 22),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton(
+                                  onPressed: () => Navigator.of(ctx).pop(),
+                                  child: const Text('Cancel'),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: GradientButton(
+                                  label: 'Unlock Event',
+                                  height: 48,
+                                  borderRadius: 14,
+                                  onPressed: () async {
+                                    final code = codeController.text.trim();
+                                    if (code.isEmpty) return;
+                                    Navigator.of(ctx).pop();
+                                    final provider =
+                                        context.read<EventProvider>();
+                                    final eventId =
+                                        await provider.resolveInviteCode(code);
+                                    if (eventId != null && context.mounted) {
+                                      context.push('/events/$eventId');
+                                    } else if (context.mounted) {
+                                      AnimatedToast.show(
+                                        context,
+                                        message:
+                                            provider.error ?? 'Invalid Code',
+                                        isError: true,
+                                      );
+                                    }
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('CANCEL'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final code = codeController.text.trim();
-              if (code.isEmpty) return;
-              
-              Navigator.of(ctx).pop();
-              final provider = context.read<EventProvider>();
-              final eventId = await provider.resolveInviteCode(code);
-              
-              if (eventId != null && context.mounted) {
-                context.push('/events/$eventId');
-              } else if (context.mounted) {
-                AnimatedToast.show(context, message: provider.error ?? 'Invalid Code', isError: true);
-              }
-            },
-            child: const Text('JOIN'),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

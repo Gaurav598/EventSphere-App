@@ -26,18 +26,23 @@ class AuthProvider extends ChangeNotifier {
   String? get error => _error;
 
   Future<void> checkAuthStatus() async {
-    final token = await SecureStorage.getToken();
-    if (token != null) {
-      try {
-        _user = await _authService.getMe();
-        WebSocketService().connect();
-      } catch (e) {
-        await SecureStorage.clearToken();
-        _user = null;
+    try {
+      final token = await SecureStorage.getToken();
+      if (token != null) {
+        try {
+          _user = await _authService.getMe();
+          WebSocketService().connect();
+        } catch (e) {
+          await SecureStorage.clearToken();
+          _user = null;
+        }
       }
+    } catch (_) {
+      _user = null;
+    } finally {
+      _isInitializing = false;
+      notifyListeners();
     }
-    _isInitializing = false;
-    notifyListeners();
   }
 
   Future<bool> login(String email, String password) async {

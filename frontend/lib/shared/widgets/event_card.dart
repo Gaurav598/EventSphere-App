@@ -1,6 +1,10 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:frontend/features/events/models/event.dart';
+import 'package:frontend/shared/widgets/motion_primitives.dart';
 
 class EventCard extends StatelessWidget {
   final Event event;
@@ -19,92 +23,216 @@ class EventCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    
+    final isDark = theme.brightness == Brightness.dark;
+    final localDate = event.eventDate.toLocal();
+    final monthLabel = DateFormat('MMM').format(localDate).toUpperCase();
+    final dayLabel = DateFormat('dd').format(localDate);
+    final timeLabel = DateFormat('EEE • h:mm a').format(localDate);
+
     final int remainingSeats = event.capacity - event.registeredCount;
     final bool isFull = remainingSeats <= 0;
+    final double occupancy = event.capacity > 0
+        ? (event.registeredCount / event.capacity).clamp(0.0, 1.0)
+        : 0.0;
+    final bool canInteract =
+        event.isRegistrationOpen && (!isFull || event.allowWaitlist);
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
+    final Color barColor = isFull
+        ? (event.allowWaitlist ? AppPalette.amber : AppPalette.crimson)
+        : occupancy > 0.78
+            ? AppPalette.amber
+            : AppPalette.violet;
+
+    return TactileScale(
+      onTap: onTap,
+      pressedScale: 0.985,
+      child: Container(
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(
+            color: isDark ? AppPalette.obsidianBorder : AppPalette.lightBorder,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.34 : 0.06),
+              blurRadius: 24,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        clipBehavior: Clip.antiAlias,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            // Banner Image
             Hero(
               tag: 'event_image_${event.id}',
-              child: Container(
-                height: 140,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primary.withOpacity(0.1),
-                  image: const DecorationImage(
-                    image: AssetImage('assets/images/auth_bg.png'), // Fallback banner
-                    fit: BoxFit.cover,
-                  ),
-                ),
-                child: Stack(
-                  children: [
-                    Container(
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Colors.transparent, Colors.black54],
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      top: 8,
-                      left: 8,
-                      child: IconButton.filledTonal(
-                        tooltip: isFavorite ? 'Remove favorite' : 'Save event',
-                        onPressed: onFavoriteToggle,
-                        icon: Icon(isFavorite ? Icons.bookmark : Icons.bookmark_border),
-                      ),
-                    ),
-                    Positioned(
-                      top: 12,
-                      right: 12,
-                      child: Row(
-                        children: [
-                          if (event.isPrivate)
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: Colors.black87,
-                                borderRadius: BorderRadius.circular(12),
+              child: Material(
+                color: Colors.transparent,
+                child: EventVisualBanner(
+                  category: event.category,
+                  height: 158,
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Frosted Date Badge
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(14),
+                              child: BackdropFilter(
+                                filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                                child: Container(
+                                  width: 50,
+                                  padding: const EdgeInsets.symmetric(vertical: 7),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.42),
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: Colors.white.withValues(alpha: 0.2),
+                                    ),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      Text(
+                                        monthLabel,
+                                        style: GoogleFonts.spaceGrotesk(
+                                          color: AppPalette.mint,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: 1.1,
+                                        ),
+                                      ),
+                                      Text(
+                                        dayLabel,
+                                        style: GoogleFonts.spaceGrotesk(
+                                          color: Colors.white,
+                                          fontSize: 18,
+                                          height: 1.05,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ),
-                              child: const Row(
-                                children: [
-                                  Icon(Icons.lock, size: 14, color: Colors.white),
-                                  SizedBox(width: 4),
-                                  Text('PRIVATE', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
+                            ),
+                            Row(
+                              children: [
+                                if (event.isPrivate) ...[
+                                  const StatusPill(
+                                    label: 'PRIVATE',
+                                    color: Color(0xFF0F172A),
+                                    icon: Icons.lock_rounded,
+                                    solid: true,
+                                  ),
+                                  const SizedBox(width: 6),
                                 ],
+                                // Tactile Bookmark Button
+                                GestureDetector(
+                                  onTap: onFavoriteToggle,
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(13),
+                                    child: BackdropFilter(
+                                      filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                                      child: AnimatedContainer(
+                                        duration: const Duration(milliseconds: 220),
+                                        width: 38,
+                                        height: 38,
+                                        decoration: BoxDecoration(
+                                          color: isFavorite
+                                              ? AppPalette.violet.withValues(alpha: 0.9)
+                                              : Colors.black.withValues(alpha: 0.4),
+                                          borderRadius: BorderRadius.circular(13),
+                                          border: Border.all(
+                                            color: Colors.white.withValues(alpha: 0.22),
+                                          ),
+                                        ),
+                                        child: AnimatedSwitcher(
+                                          duration: const Duration(milliseconds: 220),
+                                          transitionBuilder: (child, anim) =>
+                                              ScaleTransition(scale: anim, child: child),
+                                          child: Icon(
+                                            isFavorite
+                                                ? Icons.bookmark_rounded
+                                                : Icons.bookmark_border_rounded,
+                                            key: ValueKey(isFavorite),
+                                            color: Colors.white,
+                                            size: 19,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(999),
+                              child: BackdropFilter(
+                                filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 11,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.16),
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: Colors.white.withValues(alpha: 0.25),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    event.category.toUpperCase(),
+                                    style: GoogleFonts.spaceGrotesk(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 1.0,
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.secondary,
-                              borderRadius: BorderRadius.circular(12),
+                            StatusPill(
+                              label: !event.isRegistrationOpen
+                                  ? 'CLOSED'
+                                  : isFull && event.allowWaitlist
+                                      ? 'WAITLIST'
+                                      : isFull
+                                          ? 'SOLD OUT'
+                                          : '$remainingSeats LEFT',
+                              color: !event.isRegistrationOpen
+                                  ? AppPalette.crimson
+                                  : isFull && event.allowWaitlist
+                                      ? AppPalette.amber
+                                      : isFull
+                                          ? AppPalette.crimson
+                                          : AppPalette.emerald,
+                              showDot: event.isRegistrationOpen && !isFull,
+                              solid: true,
                             ),
-                            child: Text(
-                              event.category.toUpperCase(),
-                              style: const TextStyle(color: Colors.black, fontSize: 10, fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                        ],
-                      ),
+                          ],
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
-            
-            // Content
             Padding(
-              padding: const EdgeInsets.all(16.0),
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -114,30 +242,36 @@ class EventCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                   Row(
                     children: [
-                      Icon(Icons.calendar_today, size: 16, color: theme.colorScheme.onSurface.withOpacity(0.6)),
-                      const SizedBox(width: 8),
+                      Icon(
+                        Icons.schedule_rounded,
+                        size: 15,
+                        color: theme.colorScheme.primary,
+                      ),
+                      const SizedBox(width: 7),
                       Text(
-                        DateFormat('MMM d, yyyy • h:mm a').format(event.eventDate.toLocal()),
+                        timeLabel,
                         style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurface.withOpacity(0.8),
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 5),
                   Row(
                     children: [
-                      Icon(Icons.location_on, size: 16, color: theme.colorScheme.onSurface.withOpacity(0.6)),
-                      const SizedBox(width: 8),
+                      Icon(
+                        Icons.location_on_rounded,
+                        size: 15,
+                        color: AppPalette.mint,
+                      ),
+                      const SizedBox(width: 7),
                       Expanded(
                         child: Text(
                           event.location,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurface.withOpacity(0.8),
-                          ),
+                          style: theme.textTheme.bodyMedium,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -149,58 +283,76 @@ class EventCard extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        '${event.registeredCount} / ${event.capacity} Seats Filled',
-                        style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold),
+                        '${event.registeredCount} / ${event.capacity} attending',
+                        style: GoogleFonts.spaceGrotesk(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
                       Text(
-                        '${(event.capacity > 0 ? (event.registeredCount / event.capacity * 100) : 0).toStringAsFixed(0)}%',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: isFull ? theme.colorScheme.error : theme.colorScheme.primary,
-                          fontWeight: FontWeight.bold,
+                        '${(occupancy * 100).round()}%',
+                        style: GoogleFonts.spaceGrotesk(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: barColor,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
                   TweenAnimationBuilder<double>(
-                    duration: const Duration(milliseconds: 500),
-                    curve: Curves.easeOut,
-                    tween: Tween<double>(
-                      begin: 0,
-                      end: event.capacity > 0 ? (event.registeredCount / event.capacity).clamp(0.0, 1.0) : 0,
-                    ),
-                    builder: (context, value, child) {
-                      return ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: LinearProgressIndicator(
-                          value: value,
-                          minHeight: 6,
-                          backgroundColor: theme.colorScheme.surfaceVariant,
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            isFull ? theme.colorScheme.error : theme.colorScheme.primary,
+                    duration: const Duration(milliseconds: 650),
+                    curve: Curves.easeOutCubic,
+                    tween: Tween<double>(begin: 0, end: occupancy),
+                    builder: (context, value, _) {
+                      return Container(
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: value.clamp(0.0, 1.0),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(999),
+                              gradient: LinearGradient(
+                                colors: [barColor, AppPalette.mint],
+                              ),
+                            ),
                           ),
                         ),
                       );
                     },
                   ),
                   const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: event.isRegistrationOpen && (!isFull || event.allowWaitlist) ? onTap : null,
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: GradientButton(
+                          label: !event.isRegistrationOpen
+                              ? 'Registration Closed'
+                              : isFull && event.allowWaitlist
+                                  ? 'Join Waitlist'
+                                  : isFull
+                                      ? 'Sold Out'
+                                      : 'Explore Event',
+                          icon: !event.isRegistrationOpen
+                              ? Icons.lock_clock_rounded
+                              : isFull && event.allowWaitlist
+                                  ? Icons.queue_rounded
+                                  : Icons.arrow_forward_rounded,
+                          height: 44,
+                          borderRadius: 13,
+                          colors: isFull && event.allowWaitlist
+                              ? const [Color(0xFFF59E0B), Color(0xFFEA580C)]
+                              : null,
+                          onPressed: canInteract ? onTap : null,
+                        ),
                       ),
-                      child: Text(
-                        !event.isRegistrationOpen
-                            ? 'REGISTRATION CLOSED'
-                            : isFull && event.allowWaitlist
-                                ? 'VIEW WAITLIST'
-                                : isFull
-                                    ? 'SOLD OUT'
-                                    : 'VIEW EVENT',
-                      ),
-                    ),
+                    ],
                   ),
                 ],
               ),

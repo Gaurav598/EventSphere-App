@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:frontend/features/tickets/models/ticket.dart';
 import 'package:frontend/features/tickets/providers/ticket_provider.dart';
+import 'package:frontend/shared/widgets/animated_toast.dart';
 import 'package:frontend/shared/widgets/loading_view.dart';
+import 'package:frontend/shared/widgets/motion_primitives.dart';
 
 class TicketDetailsScreen extends StatefulWidget {
   final Ticket ticket;
@@ -35,7 +40,9 @@ class _TicketDetailsScreenState extends State<TicketDetailsScreen> {
     setState(() {
       _ticket = result;
       _error = result == null ? provider.error : null;
-      _isOffline = result != null && (provider.error?.startsWith('Showing a downloaded ticket offline') ?? false);
+      _isOffline = result != null &&
+          (provider.error?.startsWith('Showing a downloaded ticket offline') ??
+              false);
     });
   }
 
@@ -46,79 +53,378 @@ class _TicketDetailsScreenState extends State<TicketDetailsScreen> {
       return _registrationDetails(context, widget.ticket);
     }
     if (provider.isLoading && _ticket == null) {
-      return Scaffold(appBar: AppBar(title: const Text('Ticket')), body: const LoadingView());
+      return Scaffold(
+        appBar: AppBar(title: const Text('Event Pass')),
+        body: const LoadingView(skeleton: false, message: 'Verifying your pass...'),
+      );
     }
     if (_ticket == null || _ticket!.qrPayload == null) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Ticket')),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.qr_code_2, size: 64),
-                  const SizedBox(height: 16),
-                  Text('Ticket ${widget.ticket.ticketStatus}', style: Theme.of(context).textTheme.titleLarge),
-                  const SizedBox(height: 8),
-                  Text(_error ?? 'Ticket generation is still in progress.', textAlign: TextAlign.center),
-                  const SizedBox(height: 20),
-                  FilledButton.icon(icon: const Icon(Icons.refresh), label: const Text('Refresh'), onPressed: _load),
-                  if (widget.ticket.ticketStatus == 'FAILED' || widget.ticket.ticketStatus == 'RETRYABLE')
-                    TextButton(
-                      onPressed: () async {
-                        await context.read<TicketProvider>().retryTicket(widget.ticket.id);
-                        if (mounted) await _load();
-                      },
-                      child: const Text('Retry ticket generation'),
+      return _pendingPassView(context);
+    }
+
+    final ticket = _ticket!;
+    final theme = Theme.of(context);
+    final statusColor = AppPalette.statusColor(ticket.status);
+    final eventDate = ticket.event?.eventDate.toLocal();
+
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        title: const Text('Digital Event Pass'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: GlassIconButton(
+              icon: Icons.refresh_rounded,
+              tooltip: 'Refresh pass',
+              onPressed: _load,
+            ),
+          ),
+        ],
+      ),
+      body: AmbientMeshBackground(
+        intensity: 0.85,
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(22, 14, 22, 32),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: StaggeredEntrance(
+                  child: Semantics(
+                    label: 'QR event ticket for ${ticket.event?.name ?? 'event'}',
+                    child: ClipPath(
+                      clipper: const TicketNotchClipper(
+                        notchRadius: 15,
+                        notchPositionFraction: 0.33,
+                        cornerRadius: 28,
+                      ),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surface,
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppPalette.violet.withValues(alpha: 0.22),
+                              blurRadius: 40,
+                              offset: const Offset(0, 18),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // Holographic Boarding-Pass Header
+                            HolographicSheen(
+                              child: EventVisualBanner(
+                                category: ticket.event?.category ?? 'conference',
+                                height: 196,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(22),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Text(
+                                            'EVENTSPHERE PASS',
+                                            style: GoogleFonts.spaceGrotesk(
+                                              color: Colors.white
+                                                  .withValues(alpha: 0.85),
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                              letterSpacing: 1.8,
+                                            ),
+                                          ),
+                                          StatusPill(
+                                            label: ticket.status
+                                                .replaceAll('_', ' ')
+                                                .toUpperCase(),
+                                            color: statusColor,
+                                            showDot: true,
+                                            solid: true,
+                                          ),
+                                        ],
+                                      ),
+                                      Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            ticket.event?.name ?? 'Event Pass',
+                                            style: theme
+                                                .textTheme.headlineMedium
+                                                ?.copyWith(color: Colors.white),
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          if (eventDate != null ||
+                                              ticket.event?.location != null) ...[
+                                            const SizedBox(height: 8),
+                                            Text(
+                                              [
+                                                if (eventDate != null)
+                                                  DateFormat('EEE, MMM d • h:mm a')
+                                                      .format(eventDate),
+                                                if (ticket.event?.location != null)
+                                                  ticket.event!.location,
+                                              ].join(' • '),
+                                              style: GoogleFonts.plusJakartaSans(
+                                                color: Colors.white
+                                                    .withValues(alpha: 0.85),
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+
+                            // Perforated Tear-Line
+                            const Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 16,
+                              ),
+                              child: DashedDivider(),
+                            ),
+
+                            // QR Body
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(24, 4, 24, 26),
+                              child: Column(
+                                children: [
+                                  if (_isOffline) ...[
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 10,
+                                      ),
+                                      margin: const EdgeInsets.only(bottom: 18),
+                                      decoration: BoxDecoration(
+                                        color: AppPalette.amber
+                                            .withValues(alpha: 0.16),
+                                        borderRadius: BorderRadius.circular(14),
+                                        border: Border.all(
+                                          color: AppPalette.amber
+                                              .withValues(alpha: 0.45),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.wifi_off_rounded,
+                                            size: 18,
+                                            color: AppPalette.amber,
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: Text(
+                                              'Offline copy — entry remains subject to online server validation.',
+                                              style: theme.textTheme.bodySmall
+                                                  ?.copyWith(
+                                                color: AppPalette.amber,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                  Container(
+                                    padding: const EdgeInsets.all(18),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(22),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black
+                                              .withValues(alpha: 0.12),
+                                          blurRadius: 20,
+                                          offset: const Offset(0, 6),
+                                        ),
+                                      ],
+                                    ),
+                                    child: QrImageView(
+                                      data: ticket.qrPayload!,
+                                      version: QrVersions.auto,
+                                      size: 224,
+                                      eyeStyle: const QrEyeStyle(
+                                        eyeShape: QrEyeShape.square,
+                                        color: Color(0xFF0A0D18),
+                                      ),
+                                      dataModuleStyle: const QrDataModuleStyle(
+                                        dataModuleShape:
+                                            QrDataModuleShape.square,
+                                        color: Color(0xFF0A0D18),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 18),
+                                  Text(
+                                    'Present this cryptographically signed QR code at the venue entrance.',
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                  const SizedBox(height: 14),
+                                  TactileScale(
+                                    onTap: () {
+                                      Clipboard.setData(
+                                        ClipboardData(text: ticket.id),
+                                      );
+                                      AnimatedToast.show(
+                                        context,
+                                        message: 'Registration ID copied',
+                                      );
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 8,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: theme
+                                            .colorScheme.surfaceContainerHighest,
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            'ID: ${ticket.id}',
+                                            style: GoogleFonts.spaceGrotesk(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: theme
+                                                  .colorScheme.onSurfaceVariant,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Icon(
+                                            Icons.copy_rounded,
+                                            size: 14,
+                                            color: theme.colorScheme.primary,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                ],
+                  ),
+                ),
               ),
             ),
           ),
         ),
-      );
-    }
-    final ticket = _ticket!;
+      ),
+    );
+  }
+
+  Widget _pendingPassView(BuildContext context) {
+    final theme = Theme.of(context);
+    final statusColor = AppPalette.statusColor(widget.ticket.ticketStatus);
+    final canRetry = widget.ticket.ticketStatus == 'FAILED' ||
+        widget.ticket.ticketStatus == 'RETRYABLE';
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Ticket')),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Semantics(
-            label: 'QR event ticket for ${ticket.event?.name ?? 'event'}',
-            child: Card(
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(title: const Text('Event Pass')),
+      body: AmbientMeshBackground(
+        intensity: 0.55,
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(ticket.event?.name ?? 'Event ticket', style: Theme.of(context).textTheme.headlineSmall, textAlign: TextAlign.center),
-                    const SizedBox(height: 8),
-                    Text(ticket.status.replaceAll('_', ' ').toUpperCase()),
-                    if (_isOffline) ...[
-                      const SizedBox(height: 12),
-                      const Card(
-                        color: Colors.amberAccent,
-                        child: Padding(
-                          padding: EdgeInsets.all(10),
-                          child: Text('Offline copy — entry remains subject to online server validation.', textAlign: TextAlign.center),
+                child: StaggeredEntrance(
+                  child: GlassCard(
+                    padding: const EdgeInsets.all(28),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 76,
+                          height: 76,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: statusColor.withValues(alpha: 0.14),
+                            border: Border.all(
+                              color: statusColor.withValues(alpha: 0.4),
+                            ),
+                          ),
+                          child: Icon(
+                            Icons.qr_code_2_rounded,
+                            size: 36,
+                            color: statusColor,
+                          ),
                         ),
-                      ),
-                    ],
-                    const SizedBox(height: 24),
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      color: Colors.white,
-                      child: QrImageView(data: ticket.qrPayload!, version: QrVersions.auto, size: 240),
+                        const SizedBox(height: 18),
+                        StatusPill(
+                          label: 'PASS ${widget.ticket.ticketStatus}',
+                          color: statusColor,
+                          showDot: !canRetry,
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          widget.ticket.event?.name ?? 'Preparing your pass',
+                          style: theme.textTheme.headlineSmall,
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          _error ??
+                              'Your signed QR pass is being generated in the background.',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                        const SizedBox(height: 24),
+                        SizedBox(
+                          width: double.infinity,
+                          child: GradientButton(
+                            label: 'Refresh Pass',
+                            icon: Icons.refresh_rounded,
+                            height: 48,
+                            onPressed: _load,
+                          ),
+                        ),
+                        if (canRetry) ...[
+                          const SizedBox(height: 10),
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              icon: const Icon(Icons.replay_rounded),
+                              label: const Text('Retry Ticket Generation'),
+                              onPressed: () async {
+                                await context
+                                    .read<TicketProvider>()
+                                    .retryTicket(widget.ticket.id);
+                                if (mounted) await _load();
+                              },
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                    const SizedBox(height: 20),
-                    const Text('This downloaded QR can be displayed offline. Admission is authoritative only after the organizer validates it online.', textAlign: TextAlign.center),
-                    const SizedBox(height: 12),
-                    SelectableText('Registration ${ticket.id}', style: Theme.of(context).textTheme.bodySmall),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -130,48 +436,110 @@ class _TicketDetailsScreenState extends State<TicketDetailsScreen> {
 
   Widget _registrationDetails(BuildContext context, Ticket registration) {
     final theme = Theme.of(context);
+    final color = AppPalette.statusColor(registration.status);
+    final icon = switch (registration.status) {
+      'pending' => Icons.hourglass_top_rounded,
+      'waitlisted' => Icons.queue_rounded,
+      'rejected' => Icons.cancel_outlined,
+      _ => Icons.event_busy_rounded,
+    };
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Registration details')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: ListView(
-            padding: const EdgeInsets.all(24),
-            children: [
-              Icon(
-                registration.status == 'pending'
-                    ? Icons.hourglass_top
-                    : registration.status == 'waitlisted'
-                        ? Icons.queue
-                        : registration.status == 'rejected'
-                            ? Icons.cancel_outlined
-                            : Icons.event_busy,
-                size: 64,
-                color: theme.colorScheme.primary,
-              ),
-              const SizedBox(height: 20),
-              Text(registration.event?.name ?? 'Event registration', style: theme.textTheme.headlineSmall, textAlign: TextAlign.center),
-              const SizedBox(height: 12),
-              Text(registration.status.replaceAll('_', ' ').toUpperCase(), style: theme.textTheme.titleMedium, textAlign: TextAlign.center),
-              if (registration.status == 'pending')
-                const Padding(padding: EdgeInsets.only(top: 12), child: Text('Your request is waiting for organizer approval.', textAlign: TextAlign.center)),
-              if (registration.status == 'waitlisted')
-                Padding(padding: const EdgeInsets.only(top: 12), child: Text('Waitlist position: ${registration.waitlistPosition ?? '—'}', textAlign: TextAlign.center)),
-              if (registration.status == 'rejected')
-                const Padding(padding: EdgeInsets.only(top: 12), child: Text('The organizer did not approve this request.', textAlign: TextAlign.center)),
-              if (registration.status == 'cancelled')
-                const Padding(padding: EdgeInsets.only(top: 12), child: Text('This registration is cancelled and any issued ticket is no longer valid.', textAlign: TextAlign.center)),
-              const SizedBox(height: 24),
-              if (registration.canCancel)
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.event_busy),
-                  label: const Text('Cancel registration'),
-                  onPressed: () async {
-                    final success = await context.read<TicketProvider>().cancel(registration.id);
-                    if (success && context.mounted) Navigator.of(context).pop();
-                  },
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(title: const Text('Registration Status')),
+      body: AmbientMeshBackground(
+        intensity: 0.55,
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: StaggeredEntrance(
+                  child: GlassCard(
+                    padding: const EdgeInsets.all(28),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 78,
+                          height: 78,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: color.withValues(alpha: 0.14),
+                            border:
+                                Border.all(color: color.withValues(alpha: 0.4)),
+                          ),
+                          child: Icon(icon, size: 36, color: color),
+                        ),
+                        const SizedBox(height: 20),
+                        StatusPill(
+                          label: registration.status
+                              .replaceAll('_', ' ')
+                              .toUpperCase(),
+                          color: color,
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          registration.event?.name ?? 'Event Registration',
+                          style: theme.textTheme.headlineSmall,
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 10),
+                        if (registration.status == 'pending')
+                          Text(
+                            'Your private invite request is awaiting organizer approval.',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        if (registration.status == 'waitlisted')
+                          Text(
+                            'You are currently #${registration.waitlistPosition ?? '—'} on the waitlist. You will be automatically promoted if a seat opens.',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        if (registration.status == 'rejected')
+                          Text(
+                            'The organizer did not approve this request.',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        if (registration.status == 'cancelled')
+                          Text(
+                            'This registration is cancelled and any previously issued pass is invalid.',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        if (registration.canCancel) ...[
+                          const SizedBox(height: 26),
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppPalette.crimson,
+                                side: BorderSide(
+                                  color: AppPalette.crimson.withValues(alpha: 0.5),
+                                ),
+                              ),
+                              icon: const Icon(Icons.event_busy_rounded),
+                              label: const Text('Cancel Registration'),
+                              onPressed: () async {
+                                final success = await context
+                                    .read<TicketProvider>()
+                                    .cancel(registration.id);
+                                if (success && context.mounted) {
+                                  Navigator.of(context).pop();
+                                }
+                              },
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
-            ],
+              ),
+            ),
           ),
         ),
       ),
