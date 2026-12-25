@@ -1,6 +1,6 @@
 # Upgrade API Reference
 
-All JSON endpoints use `/api/v1`. Protected routes require `Authorization: Bearer <JWT>`. Success responses use `{success, data, message}`; domain failures use `{success:false,error:{code,message}}`.
+All JSON endpoints use `/api/v1`. Protected routes require `Authorization: Bearer <JWT>`. Success responses use `{success, data, message}`; domain failures use `{success:false,error:{code,message}}`. Default `CORS_ORIGINS` allows `localhost`/`127.0.0.1` on ports `80`, `3000`, and `8085`. `eventEndDate` is optional on event creation and update (`None` defaults to one hour for `.ics` calendar export).
 
 ## Authentication
 

@@ -33,7 +33,8 @@ class Settings(BaseSettings):
 
     CORS_ORIGINS: str = (
         "http://localhost,http://127.0.0.1,"
-        "http://localhost:3000,http://127.0.0.1:3000"
+        "http://localhost:3000,http://127.0.0.1:3000,"
+        "http://localhost:8085,http://127.0.0.1:8085"
     )
     ALLOWED_HOSTS: str = "*"
 

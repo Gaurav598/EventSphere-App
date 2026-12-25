@@ -12,6 +12,7 @@ import 'package:frontend/features/tickets/providers/ticket_provider.dart';
 import 'package:frontend/features/tickets/services/ticket_service.dart';
 import 'package:frontend/features/admin/providers/admin_provider.dart';
 import 'package:frontend/features/admin/services/admin_service.dart';
+import 'package:frontend/core/theme_provider.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -32,6 +33,9 @@ void main() {
           ),
           ChangeNotifierProvider(
             create: (_) => AdminProvider(AdminService(apiClient.dio)),
+          ),
+          ChangeNotifierProvider(
+            create: (_) => ThemeProvider(),
           ),
         ],
         child: const EventSphereApp(),

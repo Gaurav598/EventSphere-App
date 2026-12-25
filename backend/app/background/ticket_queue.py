@@ -148,18 +148,21 @@ async def recover_ticket_jobs() -> None:
 
 async def ticket_worker(stop_event: asyncio.Event | None = None) -> None:
     while stop_event is None or not stop_event.is_set():
-        # Reclaim expired leases continuously so a job survives a worker/process
-        # crash even when another API replica remains running.
-        await recover_ticket_jobs()
-        db = get_database()
-        now = datetime.now(timezone.utc)
-        job = await db.ticket_jobs.find_one(
-            {"status": {"$in": ["pending", "retryable"]}, "nextAttemptAt": {"$lte": now}},
-            sort=[("nextAttemptAt", 1)],
-        )
-        if job:
-            await process_ticket_job(str(job["registrationId"]))
-            continue
+        try:
+            # Reclaim expired leases continuously so a job survives a worker/process
+            # crash even when another API replica remains running.
+            await recover_ticket_jobs()
+            db = get_database()
+            now = datetime.now(timezone.utc)
+            job = await db.ticket_jobs.find_one(
+                {"status": {"$in": ["pending", "retryable"]}, "nextAttemptAt": {"$lte": now}},
+                sort=[("nextAttemptAt", 1)],
+            )
+            if job:
+                await process_ticket_job(str(job["registrationId"]))
+                continue
+        except Exception:
+            logger.exception("Ticket worker iteration failed; retrying shortly")
         with suppress(asyncio.TimeoutError):
             if stop_event is None:
                 await asyncio.sleep(1)

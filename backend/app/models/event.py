@@ -12,7 +12,9 @@ from pydantic import (
 from app.models.pyobjectid import PyObjectId
 
 
-def _ensure_timezone(value: datetime) -> datetime:
+def _ensure_timezone(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError("Datetime values must include a timezone")
     return value.astimezone(timezone.utc)

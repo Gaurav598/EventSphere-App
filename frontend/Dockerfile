@@ -5,8 +5,9 @@ COPY . .
 RUN flutter pub get
 RUN flutter build web
 
-# Stage 2: Serve with Nginx
+# Stage 2: Serve with Nginx (SPA fallback for go_router routes)
 FROM nginx:alpine
+COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/build/web /usr/share/nginx/html
 EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]

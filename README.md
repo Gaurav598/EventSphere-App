@@ -39,7 +39,7 @@ A production-grade Event Management Platform where organizations create and mana
    ```bash
    cp .env.example .env
    ```
-   Set a strong `JWT_SECRET` and a private `ORGANIZER_SIGNUP_CODE`. This upgrade is intended for local/manual verification before any production deployment.
+   Set a strong `JWT_SECRET`, a private `ORGANIZER_SIGNUP_CODE` (minimum 12 characters), and `CHECKIN_GRACE_HOURS` (default `12`). Default `CORS_ORIGINS` allows `localhost`/`127.0.0.1` on ports `80`, `3000`, and `8085`.
 
 3. **Start the application:**
    ```bash
@@ -52,16 +52,20 @@ The `docker-compose.override.yml` is automatically used by Docker Compose to bin
 - **API Base URL**: `http://localhost:8000/api/v1`
 - **API Interactive Docs (Swagger)**: `http://localhost:8000/docs`
 - **Health Check**: `http://localhost:8000/health`
+- **Web Frontend (Docker Compose)**: `http://localhost:8085` (Nginx with SPA fallback for `go_router`)
+- **Web Frontend (Flutter Dev Server)**: `cd frontend && flutter run -d chrome --web-port=3000`
+- **Android Emulator Setup (Flutter 3.50.4 / Dart 3.14.4)**: Android SDK platforms `android-35` and `android-36`, `build-tools 36.0.0`, `NDK 28.2.13676358`, and `CMake 3.22.1`; project uses Gradle `9.5.0-bin`, AGP `9.3.1`, Kotlin `2.4.20`, and `kotlin.incremental=false` (fixes Windows cross-drive incremental Kotlin cache errors).
 
 ## Testing
 
 ### Backend
-To run tests locally within the container:
+To run tests locally within the container (verified: **17/17 passing** on 2026-12-25):
 ```bash
 docker compose exec fastapi pytest -v
 ```
 
 ### Frontend
+Verified on 2026-12-25 (`flutter analyze`: 0 compile errors; `flutter test`: **1/1 passing**):
 ```bash
 cd frontend
 flutter analyze

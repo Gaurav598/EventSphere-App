@@ -5,7 +5,9 @@
 - Flutter uses feature-scoped services and `ChangeNotifier` providers. Tokens and downloaded tickets are stored with `flutter_secure_storage`.
 - FastAPI routers validate transport input and delegate lifecycle rules to services.
 - MongoDB is authoritative for users, events, registrations, favorites, tickets and durable `ticket_jobs`.
-- Redis is optional for event-list caching, rate limiting and best-effort Pub/Sub. Registration and ticket correctness do not depend on Pub/Sub delivery.
+- Redis is optional for event-list caching, rate limiting and best-effort Pub/Sub (the subscriber uses a dedicated connection with `socket_timeout=None` so idle listens do not time out). Registration and ticket correctness do not depend on Pub/Sub delivery.
+- Docker Compose serves the Flutter Web build through Nginx on port `8085` with `try_files` SPA fallback for `go_router`, and default `CORS_ORIGINS` allows ports `80`, `3000`, and `8085`.
+- `AdminService._aggregate()` supports both awaitable PyMongo `AsyncMongoClient` cursors and synchronous `mongomock_motor` cursors.
 - A lightweight ticket worker starts with FastAPI. Multiple replicas may run it because jobs are atomically leased.
 
 ## Data ownership

@@ -43,13 +43,16 @@ async def create_indexes() -> None:
                 name="events_name_description_text",
             ),
             IndexModel([("createdBy", ASCENDING), ("isDeleted", ASCENDING)], name="events_owner_active"),
-            IndexModel(
-                [("inviteCode", ASCENDING)],
-                unique=True,
-                partialFilterExpression={"inviteCode": {"$type": "string"}},
-                name="events_invite_unique_v2",
-            ),
         ]
+    )
+    # Create the partial unique index directly so both PyMongo and
+    # mongomock_motor preserve partialFilterExpression (IndexModel drops it in
+    # mongomock_motor 0.0.28).
+    await database.events.create_index(
+        [("inviteCode", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"inviteCode": {"$type": "string"}},
+        name="events_invite_unique_v2",
     )
     await database.registrations.create_indexes(
         [

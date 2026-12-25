@@ -1,11 +1,11 @@
 # Manual Testing Guide
 
-These scenarios are awaiting user execution. They are not recorded as passed by this document.
+Automated suites (`17/17` backend `pytest` and `1/1` Flutter smoke test) passed on 2026-12-25. The end-to-end manual scenarios below are still awaiting user execution and are not marked passed by this document.
 
 ## Environment and accounts
 
-1. Copy `.env.example` to `.env`; set a private `JWT_SECRET` and `ORGANIZER_SIGNUP_CODE` (at least 12 characters).
-2. Start MongoDB, Redis, FastAPI and Flutter using your preferred local workflow.
+1. Copy `.env.example` to `.env`; set a private `JWT_SECRET`, `ORGANIZER_SIGNUP_CODE` (at least 12 characters), and `CHECKIN_GRACE_HOURS` (default `12`).
+2. Start MongoDB, Redis, FastAPI (`http://localhost:8000`) and Flutter (`http://localhost:8085` via Docker Compose, `flutter run -d chrome --web-port=3000`, or Android emulator `emulator-5554`).
 3. Create Organizer A and Organizer B with the organizer invitation code. Create Attendee A, Attendee B and Attendee C without it.
 4. Grant camera permission for the organizer device/browser when testing QR scanning. Keep network access enabled for authoritative check-in.
 
