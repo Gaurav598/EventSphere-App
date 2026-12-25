@@ -11,6 +11,7 @@ class EventCard extends StatelessWidget {
   final VoidCallback onTap;
   final bool isFavorite;
   final VoidCallback? onFavoriteToggle;
+  final String? registrationStatus;
 
   const EventCard({
     super.key,
@@ -18,6 +19,7 @@ class EventCard extends StatelessWidget {
     required this.onTap,
     this.isFavorite = false,
     this.onFavoriteToggle,
+    this.registrationStatus,
   });
 
   @override
@@ -34,8 +36,17 @@ class EventCard extends StatelessWidget {
     final double occupancy = event.capacity > 0
         ? (event.registeredCount / event.capacity).clamp(0.0, 1.0)
         : 0.0;
-    final bool canInteract =
-        event.isRegistrationOpen && (!isFull || event.allowWaitlist);
+    final bool isRegisteredConfirmed =
+        registrationStatus == 'confirmed' || registrationStatus == 'checked_in';
+    final bool isPending = registrationStatus == 'pending';
+    final bool isWaitlisted = registrationStatus == 'waitlisted';
+    final bool isCancelled = registrationStatus == 'cancelled';
+    final bool isRejected = registrationStatus == 'rejected';
+    final bool canInteract = isRegisteredConfirmed ||
+        isPending ||
+        isWaitlisted ||
+        isRejected ||
+        (event.isRegistrationOpen && (!isFull || event.allowWaitlist));
 
     final Color barColor = isFull
         ? (event.allowWaitlist ? AppPalette.amber : AppPalette.crimson)
@@ -206,21 +217,44 @@ class EventCard extends StatelessWidget {
                               ),
                             ),
                             StatusPill(
-                              label: !event.isRegistrationOpen
-                                  ? 'CLOSED'
-                                  : isFull && event.allowWaitlist
-                                      ? 'WAITLIST'
-                                      : isFull
-                                          ? 'SOLD OUT'
-                                          : '$remainingSeats LEFT',
-                              color: !event.isRegistrationOpen
-                                  ? AppPalette.crimson
-                                  : isFull && event.allowWaitlist
+                              label: isRegisteredConfirmed
+                                  ? (registrationStatus == 'checked_in'
+                                      ? 'CHECKED IN'
+                                      : (event.isPrivate
+                                          ? 'APPROVED'
+                                          : 'REGISTERED'))
+                                  : isPending
+                                      ? 'PENDING'
+                                      : isWaitlisted
+                                          ? 'WAITLISTED'
+                                          : isCancelled
+                                              ? 'CANCELLED'
+                                              : isRejected
+                                                  ? 'REJECTED'
+                                                  : !event.isRegistrationOpen
+                                                      ? 'CLOSED'
+                                                      : isFull && event.allowWaitlist
+                                                          ? 'WAITLIST'
+                                                          : isFull
+                                                              ? 'SOLD OUT'
+                                                              : '$remainingSeats LEFT',
+                              color: isRegisteredConfirmed
+                                  ? AppPalette.emerald
+                                  : isPending || isWaitlisted
                                       ? AppPalette.amber
-                                      : isFull
+                                      : isCancelled || isRejected
                                           ? AppPalette.crimson
-                                          : AppPalette.emerald,
-                              showDot: event.isRegistrationOpen && !isFull,
+                                          : !event.isRegistrationOpen
+                                              ? AppPalette.crimson
+                                              : isFull && event.allowWaitlist
+                                                  ? AppPalette.amber
+                                                  : isFull
+                                                      ? AppPalette.crimson
+                                                      : AppPalette.emerald,
+                              showDot: isRegisteredConfirmed ||
+                                  (event.isRegistrationOpen &&
+                                      !isFull &&
+                                      registrationStatus == null),
                               solid: true,
                             ),
                           ],
@@ -332,23 +366,49 @@ class EventCard extends StatelessWidget {
                     children: [
                       Expanded(
                         child: GradientButton(
-                          label: !event.isRegistrationOpen
-                              ? 'Registration Closed'
-                              : isFull && event.allowWaitlist
-                                  ? 'Join Waitlist'
-                                  : isFull
-                                      ? 'Sold Out'
-                                      : 'Explore Event',
-                          icon: !event.isRegistrationOpen
-                              ? Icons.lock_clock_rounded
-                              : isFull && event.allowWaitlist
-                                  ? Icons.queue_rounded
-                                  : Icons.arrow_forward_rounded,
+                          label: isRegisteredConfirmed
+                              ? (registrationStatus == 'checked_in'
+                                  ? 'View Used Pass'
+                                  : 'View Your Pass')
+                              : isPending
+                                  ? 'Pending Approval'
+                                  : isWaitlisted
+                                      ? 'View Waitlist Status'
+                                      : isRejected
+                                          ? 'View Status'
+                                          : !event.isRegistrationOpen
+                                              ? 'Registration Closed'
+                                              : isFull && event.allowWaitlist
+                                                  ? (isCancelled
+                                                      ? 'Join Waitlist Again'
+                                                      : 'Join Waitlist')
+                                                  : isFull
+                                                      ? 'Sold Out'
+                                                      : (isCancelled
+                                                          ? 'Register Again'
+                                                          : 'Explore Event'),
+                          icon: isRegisteredConfirmed
+                              ? Icons.qr_code_2_rounded
+                              : isPending
+                                  ? Icons.hourglass_top_rounded
+                                  : isWaitlisted
+                                      ? Icons.queue_rounded
+                                      : isRejected
+                                          ? Icons.block_rounded
+                                          : !event.isRegistrationOpen
+                                              ? Icons.lock_clock_rounded
+                                              : isFull && event.allowWaitlist
+                                                  ? Icons.queue_rounded
+                                                  : Icons.arrow_forward_rounded,
                           height: 44,
                           borderRadius: 13,
-                          colors: isFull && event.allowWaitlist
-                              ? const [Color(0xFFF59E0B), Color(0xFFEA580C)]
-                              : null,
+                          colors: isRegisteredConfirmed
+                              ? const [Color(0xFF10B981), Color(0xFF0D9488)]
+                              : isPending || (isFull && event.allowWaitlist)
+                                  ? const [Color(0xFFF59E0B), Color(0xFFEA580C)]
+                                  : isRejected
+                                      ? const [Color(0xFF64748B), Color(0xFF475569)]
+                                      : null,
                           onPressed: canInteract ? onTap : null,
                         ),
                       ),

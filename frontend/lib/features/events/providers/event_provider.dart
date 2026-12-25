@@ -48,6 +48,17 @@ class EventProvider extends ChangeNotifier {
   bool isFavorite(String eventId) => _favoriteIds.contains(eventId);
   String? inviteCodeFor(String eventId) => _privateInviteCodes[eventId];
 
+  void setInviteCode(String eventId, String inviteCode) {
+    final normalized = inviteCode.trim().toUpperCase();
+    if (normalized.isNotEmpty) {
+      _privateInviteCodes[eventId] = normalized;
+    }
+  }
+
+  void clearPrivateCodes() {
+    _privateInviteCodes.clear();
+  }
+
   Future<void> fetchEvents({String? category, int page = 1, int limit = 20, DateTime? dateFrom, DateTime? dateTo}) async {
     _lastCategory = category;
     _dateFrom = dateFrom;
@@ -87,10 +98,11 @@ class EventProvider extends ChangeNotifier {
   }
 
   Future<String?> resolveInviteCode(String inviteCode) async {
+    final normalized = inviteCode.trim().toUpperCase();
     _setLoading(true);
     try {
-      final event = await _eventService.getEventByInviteCode(inviteCode);
-      _privateInviteCodes[event.id] = inviteCode;
+      final event = await _eventService.getEventByInviteCode(normalized);
+      _privateInviteCodes[event.id] = normalized;
       _setLoading(false);
       return event.id;
     } catch (e) {

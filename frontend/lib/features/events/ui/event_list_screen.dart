@@ -5,7 +5,9 @@ import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
 import 'package:frontend/core/theme_provider.dart';
 import 'package:frontend/features/auth/providers/auth_provider.dart';
+import 'package:frontend/features/events/models/event.dart';
 import 'package:frontend/features/events/providers/event_provider.dart';
+import 'package:frontend/features/tickets/providers/ticket_provider.dart';
 import 'package:frontend/shared/widgets/animated_confirm_dialog.dart';
 import 'package:frontend/shared/widgets/animated_toast.dart';
 import 'package:frontend/shared/widgets/empty_state_view.dart';
@@ -42,6 +44,7 @@ class _EventListScreenState extends State<EventListScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<EventProvider>().fetchEvents();
       context.read<EventProvider>().fetchFavorites();
+      context.read<TicketProvider>().fetchMyTickets();
     });
   }
 
@@ -53,31 +56,84 @@ class _EventListScreenState extends State<EventListScreen> {
 
   Future<void> _refreshEvents() async {
     final query = _searchController.text.trim();
+    final ticketFuture = context.read<TicketProvider>().fetchMyTickets();
     if (query.isNotEmpty) {
-      await context.read<EventProvider>().searchEvents(
-            query,
-            dateFrom: _dateFrom,
-            dateTo: _dateTo,
-          );
+      await Future.wait([
+        context.read<EventProvider>().searchEvents(
+              query,
+              dateFrom: _dateFrom,
+              dateTo: _dateTo,
+            ),
+        ticketFuture,
+      ]);
       return;
     }
-    await context.read<EventProvider>().fetchEvents(
-          category:
-              _selectedCategory == 'All' ? null : _selectedCategory.toLowerCase(),
-          dateFrom: _dateFrom,
-          dateTo: _dateTo,
-        );
+    await Future.wait([
+      context.read<EventProvider>().fetchEvents(
+            category: _selectedCategory == 'All'
+                ? null
+                : _selectedCategory.toLowerCase(),
+            dateFrom: _dateFrom,
+            dateTo: _dateTo,
+          ),
+      ticketFuture,
+    ]);
+  }
+
+  List<Event> _mergeApprovedPrivateEvents(
+    List<Event> publicEvents,
+    TicketProvider ticketProvider,
+  ) {
+    final merged = List<Event>.from(publicEvents);
+    final seenIds = merged.map((e) => e.id).toSet();
+    final query = _searchController.text.trim().toLowerCase();
+    final selectedCat = _selectedCategory.toLowerCase();
+
+    for (final reg in ticketProvider.approvedPrivateRegistrations) {
+      final event = reg.event;
+      if (event == null || seenIds.contains(event.id) || event.isDeleted) {
+        continue;
+      }
+      if (selectedCat != 'all' &&
+          query.isEmpty &&
+          event.category.toLowerCase() != selectedCat) {
+        continue;
+      }
+      if (query.isNotEmpty) {
+        final haystack =
+            '${event.name} ${event.category} ${event.location}'.toLowerCase();
+        if (!haystack.contains(query)) continue;
+      }
+      if (_dateFrom != null && event.eventDate.isBefore(_dateFrom!)) {
+        continue;
+      }
+      if (_dateTo != null && event.eventDate.isAfter(_dateTo!)) {
+        continue;
+      }
+      merged.insert(0, event);
+      seenIds.add(event.id);
+    }
+    return merged;
   }
 
   @override
   Widget build(BuildContext context) {
     final eventProvider = context.watch<EventProvider>();
+    final ticketProvider = context.watch<TicketProvider>();
     final authProvider = context.watch<AuthProvider>();
     final themeProvider = context.watch<ThemeProvider>();
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final visibleEvents =
-        _favoritesOnly ? eventProvider.favoriteEvents : eventProvider.events;
+    final visibleEvents = _favoritesOnly
+        ? eventProvider.favoriteEvents
+            .where((e) {
+              if (!e.isPrivate) return true;
+              final reg = ticketProvider.registrationForEvent(e.id);
+              return reg != null &&
+                  (reg.status == 'confirmed' || reg.status == 'checked_in');
+            })
+            .toList()
+        : _mergeApprovedPrivateEvents(eventProvider.events, ticketProvider);
     final userName = authProvider.user?.name.split(' ').first ?? 'Guest';
 
     return Scaffold(
@@ -178,6 +234,10 @@ class _EventListScreenState extends State<EventListScreen> {
                                     confirmText: 'Sign Out',
                                   );
                                   if (confirm && context.mounted) {
+                                    context.read<TicketProvider>().clear();
+                                    context
+                                        .read<EventProvider>()
+                                        .clearPrivateCodes();
                                     await authProvider.logout();
                                     if (context.mounted) context.go('/login');
                                   }
@@ -520,6 +580,9 @@ class _EventListScreenState extends State<EventListScreen> {
                                         context.push('/events/${event.id}'),
                                     isFavorite:
                                         eventProvider.isFavorite(event.id),
+                                    registrationStatus: ticketProvider
+                                        .registrationForEvent(event.id)
+                                        ?.status,
                                     onFavoriteToggle: () =>
                                         _toggleFavorite(context, event.id),
                                   ),
@@ -551,6 +614,9 @@ class _EventListScreenState extends State<EventListScreen> {
                                   onTap: () =>
                                       context.push('/events/${event.id}'),
                                   isFavorite: eventProvider.isFavorite(event.id),
+                                  registrationStatus: ticketProvider
+                                      .registrationForEvent(event.id)
+                                      ?.status,
                                   onFavoriteToggle: () =>
                                       _toggleFavorite(context, event.id),
                                 ),

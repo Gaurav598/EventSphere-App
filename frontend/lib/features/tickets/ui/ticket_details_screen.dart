@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -23,34 +25,123 @@ class _TicketDetailsScreenState extends State<TicketDetailsScreen> {
   Ticket? _ticket;
   String? _error;
   bool _isOffline = false;
+  bool _isRevoked = false;
+  DateTime? _loadedRegisteredAt;
+  Timer? _pollTimer;
+  int _pollAttempts = 0;
 
   @override
   void initState() {
     super.initState();
+    _loadedRegisteredAt = widget.ticket.registeredAt;
     _ticket = widget.ticket.canDisplayTicket ? widget.ticket : null;
     if (const {'confirmed', 'checked_in'}.contains(widget.ticket.status)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _load());
     }
   }
 
-  Future<void> _load() async {
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  void _schedulePoll() {
+    _pollTimer?.cancel();
+    if (_pollAttempts >= 8) return;
+    _pollAttempts++;
+    _pollTimer = Timer(const Duration(milliseconds: 1500), () {
+      if (mounted && _ticket == null && !_isRevoked) {
+        _load(silent: true);
+      }
+    });
+  }
+
+  Future<void> _load({bool silent = false}) async {
     final provider = context.read<TicketProvider>();
-    final result = await provider.loadIssuedTicket(widget.ticket);
+    final latest = provider.registrationForEvent(widget.ticket.eventId) ?? widget.ticket;
+    if (!const {'confirmed', 'checked_in'}.contains(latest.status)) {
+      _pollTimer?.cancel();
+      if (!mounted) return;
+      setState(() {
+        _ticket = null;
+        _isRevoked = latest.status == 'cancelled' || latest.status == 'rejected';
+        _error = null;
+      });
+      return;
+    }
+
+    final result = await provider.loadIssuedTicket(latest);
     if (!mounted) return;
+    final code = provider.lastErrorCode;
+    final revoked = result == null &&
+        code != null &&
+        code != 'TICKET_NOT_READY' &&
+        code != 'TICKET_FAILED';
     setState(() {
       _ticket = result;
+      _isRevoked = revoked;
       _error = result == null ? provider.error : null;
       _isOffline = result != null &&
           (provider.error?.startsWith('Showing a downloaded ticket offline') ??
               false);
     });
+    if (result != null) {
+      _pollTimer?.cancel();
+    } else if (!revoked && (code == 'TICKET_NOT_READY' || code == null)) {
+      _schedulePoll();
+    } else {
+      _pollTimer?.cancel();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<TicketProvider>();
-    if (!const {'confirmed', 'checked_in'}.contains(widget.ticket.status)) {
-      return _registrationDetails(context, widget.ticket);
+    final liveReg = provider.registrationForEvent(widget.ticket.eventId);
+    final effectiveReg = liveReg ?? widget.ticket;
+
+    // Live transition: if admin approves a pending request OR user re-registered
+    // and got re-confirmed while viewing this screen, reset revoked flag and load new QR.
+    final reRegistered = _loadedRegisteredAt != null &&
+        effectiveReg.registeredAt.isAfter(_loadedRegisteredAt!);
+    if (reRegistered && effectiveReg.status == 'confirmed') {
+      _loadedRegisteredAt = effectiveReg.registeredAt;
+      _isRevoked = false;
+      _error = null;
+      _ticket = null;
+      _pollAttempts = 0;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _load();
+      });
+    } else if (effectiveReg.status == 'confirmed' &&
+        _ticket == null &&
+        !_isRevoked &&
+        !provider.isLoading &&
+        _pollTimer == null &&
+        _error == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _load();
+      });
+    }
+
+    // Live revocation: if admin removes/cancels the user while QR is open, hide QR immediately.
+    if (!const {'confirmed', 'checked_in'}.contains(effectiveReg.status)) {
+      return _registrationDetails(context, effectiveReg);
+    }
+    if (_isRevoked) {
+      return _registrationDetails(
+        context,
+        Ticket(
+          id: effectiveReg.id,
+          eventId: effectiveReg.eventId,
+          userId: effectiveReg.userId,
+          status: 'cancelled',
+          ticketStatus: 'NOT_REQUIRED',
+          registeredAt: effectiveReg.registeredAt,
+          event: effectiveReg.event,
+        ),
+      );
     }
     if (provider.isLoading && _ticket == null) {
       return Scaffold(
@@ -59,7 +150,7 @@ class _TicketDetailsScreenState extends State<TicketDetailsScreen> {
       );
     }
     if (_ticket == null || _ticket!.qrPayload == null) {
-      return _pendingPassView(context);
+      return _pendingPassView(context, effectiveReg);
     }
 
     final ticket = _ticket!;
@@ -338,11 +429,11 @@ class _TicketDetailsScreenState extends State<TicketDetailsScreen> {
     );
   }
 
-  Widget _pendingPassView(BuildContext context) {
+  Widget _pendingPassView(BuildContext context, Ticket registration) {
     final theme = Theme.of(context);
-    final statusColor = AppPalette.statusColor(widget.ticket.ticketStatus);
-    final canRetry = widget.ticket.ticketStatus == 'FAILED' ||
-        widget.ticket.ticketStatus == 'RETRYABLE';
+    final statusColor = AppPalette.statusColor(registration.ticketStatus);
+    final canRetry = registration.ticketStatus == 'FAILED' ||
+        registration.ticketStatus == 'RETRYABLE';
 
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -379,13 +470,13 @@ class _TicketDetailsScreenState extends State<TicketDetailsScreen> {
                         ),
                         const SizedBox(height: 18),
                         StatusPill(
-                          label: 'PASS ${widget.ticket.ticketStatus}',
+                          label: 'PASS ${registration.ticketStatus}',
                           color: statusColor,
                           showDot: !canRetry,
                         ),
                         const SizedBox(height: 14),
                         Text(
-                          widget.ticket.event?.name ?? 'Preparing your pass',
+                          registration.event?.name ?? 'Preparing your pass',
                           style: theme.textTheme.headlineSmall,
                           textAlign: TextAlign.center,
                         ),
@@ -416,8 +507,11 @@ class _TicketDetailsScreenState extends State<TicketDetailsScreen> {
                               onPressed: () async {
                                 await context
                                     .read<TicketProvider>()
-                                    .retryTicket(widget.ticket.id);
-                                if (mounted) await _load();
+                                    .retryTicket(registration.id);
+                                if (mounted) {
+                                  _pollAttempts = 0;
+                                  await _load();
+                                }
                               },
                             ),
                           ),
@@ -506,7 +600,7 @@ class _TicketDetailsScreenState extends State<TicketDetailsScreen> {
                           ),
                         if (registration.status == 'cancelled')
                           Text(
-                            'This registration is cancelled and any previously issued pass is invalid.',
+                            'This registration has been cancelled or removed by the organizer. Any previously issued or screenshot QR code is invalid and will be rejected at check-in.',
                             textAlign: TextAlign.center,
                             style: theme.textTheme.bodyMedium,
                           ),

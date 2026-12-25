@@ -161,7 +161,16 @@ class _MyTicketsScreenState extends State<MyTicketsScreen> {
                                                                       .ellipsis,
                                                             ),
                                                           ),
-                                                          PopupMenuButton<String>(
+                                                          if (hasPass ||
+                                                              registration
+                                                                      .ticketStatus ==
+                                                                  'FAILED' ||
+                                                              registration
+                                                                      .ticketStatus ==
+                                                                  'RETRYABLE' ||
+                                                              registration
+                                                                  .canCancel)
+                                                            PopupMenuButton<String>(
                                                             icon: Icon(
                                                               Icons
                                                                   .more_horiz_rounded,
@@ -300,6 +309,31 @@ class _MyTicketsScreenState extends State<MyTicketsScreen> {
                                                                         'QUEUE #${registration.waitlistPosition ?? '—'}',
                                                                     color: AppPalette
                                                                         .amber,
+                                                                  ),
+                                                                if (registration
+                                                                        .status ==
+                                                                    'pending')
+                                                                  const StatusPill(
+                                                                    label:
+                                                                        'NO PASS YET',
+                                                                    color: AppPalette
+                                                                        .amber,
+                                                                    icon: Icons
+                                                                        .hourglass_top_rounded,
+                                                                  ),
+                                                                if (registration
+                                                                        .status ==
+                                                                    'cancelled' ||
+                                                                    registration
+                                                                            .status ==
+                                                                        'rejected')
+                                                                  const StatusPill(
+                                                                    label:
+                                                                        'PASS INVALID',
+                                                                    color: AppPalette
+                                                                        .crimson,
+                                                                    icon: Icons
+                                                                        .block_rounded,
                                                                   ),
                                                                 if (registration
                                                                         .status ==

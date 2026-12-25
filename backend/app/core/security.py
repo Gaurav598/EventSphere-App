@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -85,10 +86,11 @@ def create_ticket_payload(
     claims = {
         "eventId": event_id,
         "issuedAt": int(datetime.now(timezone.utc).timestamp()),
+        "nonce": secrets.token_hex(12),
         "registrationId": registration_id,
         "type": "event_ticket",
         "userId": user_id,
-        "version": 1,
+        "version": 2,
     }
     canonical = json.dumps(claims, separators=(",", ":"), sort_keys=True)
     signature = hmac.new(
@@ -116,8 +118,20 @@ def decode_ticket_payload(payload: str) -> dict[str, Any] | None:
         if not isinstance(signature, str):
             return None
         claims = {key: value for key, value in decoded.items() if key != "signature"}
-        required = {"eventId", "issuedAt", "registrationId", "type", "userId", "version"}
-        if set(claims) != required or claims.get("type") != "event_ticket" or claims.get("version") != 1:
+        version = claims.get("version")
+        required_v1 = {"eventId", "issuedAt", "registrationId", "type", "userId", "version"}
+        required_v2 = required_v1 | {"nonce"}
+        if claims.get("type") != "event_ticket":
+            return None
+        if version == 1:
+            if set(claims) != required_v1:
+                return None
+        elif version == 2:
+            if set(claims) != required_v2:
+                return None
+            if not isinstance(claims.get("nonce"), str) or not claims["nonce"]:
+                return None
+        else:
             return None
         if not all(isinstance(claims.get(key), str) for key in ("eventId", "registrationId", "userId")):
             return None

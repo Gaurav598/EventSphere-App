@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -8,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:frontend/core/constants.dart';
 import 'package:frontend/features/events/models/event.dart';
 import 'package:frontend/features/events/providers/event_provider.dart';
+import 'package:frontend/features/tickets/models/ticket.dart';
 import 'package:frontend/features/tickets/providers/ticket_provider.dart';
 import 'package:frontend/shared/widgets/animated_toast.dart';
 import 'package:frontend/shared/widgets/empty_state_view.dart';
@@ -31,6 +33,11 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
   void initState() {
     super.initState();
     _loadEvent();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<TicketProvider>().refreshSilently();
+      }
+    });
   }
 
   Future<void> _loadEvent() async {
@@ -54,10 +61,47 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
     }
   }
 
+  Future<String?> _promptForInviteCode() async {
+    final controller = TextEditingController();
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Enter Invite Code'),
+        content: TextField(
+          controller: controller,
+          textCapitalization: TextCapitalization.characters,
+          decoration: const InputDecoration(
+            hintText: 'PRV-XXXXXXXXXX',
+            prefixIcon: Icon(Icons.vpn_key_rounded),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    return (result == null || result.isEmpty) ? null : result.toUpperCase();
+  }
+
   Future<void> _register() async {
+    final event = _event;
+    if (event == null) return;
+    final eventProvider = context.read<EventProvider>();
     final ticketProvider = context.read<TicketProvider>();
-    final inviteCode =
-        context.read<EventProvider>().inviteCodeFor(widget.eventId);
+    var inviteCode = eventProvider.inviteCodeFor(widget.eventId);
+    if (event.isPrivate && (inviteCode == null || inviteCode.isEmpty)) {
+      inviteCode = await _promptForInviteCode();
+      if (inviteCode == null || !mounted) return;
+      eventProvider.setInviteCode(widget.eventId, inviteCode);
+    }
     final success =
         await ticketProvider.register(widget.eventId, inviteCode: inviteCode);
     if (!mounted) return;
@@ -65,12 +109,19 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
     if (success) {
       final status = ticketProvider.lastRegistration?['status'];
       final message = status == 'pending'
-          ? 'Registration submitted for organizer approval.'
+          ? 'Registration submitted! Waiting for organizer approval.'
           : status == 'waitlisted'
               ? 'Event is full. You joined the waitlist.'
-              : 'Registration confirmed! Your pass is being prepared.';
+              : 'Registration confirmed! Opening your QR pass...';
       AnimatedToast.show(context, message: message, isError: false);
-      _loadEvent();
+      await _loadEvent();
+      if (!mounted) return;
+      if (status == 'confirmed') {
+        final reg = ticketProvider.registrationForEvent(widget.eventId);
+        if (reg != null) {
+          context.push('/tickets/${reg.id}', extra: reg);
+        }
+      }
     } else {
       AnimatedToast.show(
         context,
@@ -108,6 +159,13 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
 
     final event = _event!;
     final ticketProvider = context.watch<TicketProvider>();
+    final myRegistration = ticketProvider.registrationForEvent(widget.eventId);
+    final regStatus = myRegistration?.status;
+    final isConfirmed = regStatus == 'confirmed' || regStatus == 'checked_in';
+    final isPending = regStatus == 'pending';
+    final isWaitlisted = regStatus == 'waitlisted';
+    final isCancelled = regStatus == 'cancelled';
+    final isRejected = regStatus == 'rejected';
     final isFavorite = context.watch<EventProvider>().isFavorite(widget.eventId);
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
@@ -180,27 +238,89 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
                       ),
                       const SizedBox(width: 18),
                       Expanded(
-                        child: GradientButton(
-                          label: !event.isRegistrationOpen
-                              ? 'Registration Closed'
-                              : !isFull
-                                  ? (event.isPrivate
-                                      ? 'Request Invite Seat'
-                                      : 'Reserve Your Pass')
-                                  : (event.allowWaitlist
-                                      ? 'Join Waitlist'
-                                      : 'Event Full'),
-                          icon: !event.isRegistrationOpen
-                              ? Icons.lock_clock_rounded
-                              : !isFull
-                                  ? Icons.confirmation_num_rounded
-                                  : Icons.queue_rounded,
-                          isLoading: ticketProvider.isLoading,
-                          colors: isFull && event.allowWaitlist
-                              ? const [Color(0xFFF59E0B), Color(0xFFEA580C)]
-                              : null,
-                          onPressed: canAct ? _register : null,
-                        ),
+                        child: isConfirmed && myRegistration != null
+                            ? GradientButton(
+                                label: regStatus == 'checked_in'
+                                    ? 'View Used Pass'
+                                    : 'View QR Pass',
+                                icon: Icons.qr_code_2_rounded,
+                                colors: const [
+                                  Color(0xFF10B981),
+                                  Color(0xFF0D9488),
+                                ],
+                                onPressed: () => context.push(
+                                  '/tickets/${myRegistration.id}',
+                                  extra: myRegistration,
+                                ),
+                              )
+                            : isPending && myRegistration != null
+                                ? GradientButton(
+                                    label: 'Pending Approval',
+                                    icon: Icons.hourglass_top_rounded,
+                                    colors: const [
+                                      Color(0xFFF59E0B),
+                                      Color(0xFFEA580C),
+                                    ],
+                                    onPressed: () => context.push(
+                                      '/tickets/${myRegistration.id}',
+                                      extra: myRegistration,
+                                    ),
+                                  )
+                                : isWaitlisted && myRegistration != null
+                                    ? GradientButton(
+                                        label:
+                                            'Waitlisted #${myRegistration.waitlistPosition ?? '—'}',
+                                        icon: Icons.queue_rounded,
+                                        colors: const [
+                                          Color(0xFFF59E0B),
+                                          Color(0xFFEA580C),
+                                        ],
+                                        onPressed: () => context.push(
+                                          '/tickets/${myRegistration.id}',
+                                          extra: myRegistration,
+                                        ),
+                                      )
+                                    : isRejected
+                                        ? const GradientButton(
+                                            label: 'Request Rejected',
+                                            icon: Icons.block_rounded,
+                                            colors: [
+                                              Color(0xFF64748B),
+                                              Color(0xFF475569),
+                                            ],
+                                            onPressed: null,
+                                          )
+                                        : GradientButton(
+                                            label: !event.isRegistrationOpen
+                                                ? 'Registration Closed'
+                                                : !isFull
+                                                    ? (event.isPrivate
+                                                        ? (isCancelled
+                                                            ? 'Request Seat Again'
+                                                            : 'Request Invite Seat')
+                                                        : (isCancelled
+                                                            ? 'Register Again'
+                                                            : 'Reserve Your Pass'))
+                                                    : (event.allowWaitlist
+                                                        ? (isCancelled
+                                                            ? 'Join Waitlist Again'
+                                                            : 'Join Waitlist')
+                                                        : 'Event Full'),
+                                            icon: !event.isRegistrationOpen
+                                                ? Icons.lock_clock_rounded
+                                                : !isFull
+                                                    ? Icons
+                                                        .confirmation_num_rounded
+                                                    : Icons.queue_rounded,
+                                            isLoading: ticketProvider.isLoading,
+                                            colors: isFull && event.allowWaitlist
+                                                ? const [
+                                                    Color(0xFFF59E0B),
+                                                    Color(0xFFEA580C),
+                                                  ]
+                                                : null,
+                                            onPressed: canAct ? _register : null,
+                                          ),
                       ),
                     ],
                   ),
@@ -343,6 +463,19 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (myRegistration != null) ...[
+                        StaggeredEntrance(
+                          index: 0,
+                          child: _RegistrationStatusBanner(
+                            registration: myRegistration,
+                            onTap: () => context.push(
+                              '/tickets/${myRegistration.id}',
+                              extra: myRegistration,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                      ],
                       // Schedule & Location Bento Card
                       StaggeredEntrance(
                         index: 0,
@@ -618,6 +751,95 @@ class _GuidelineRow extends StatelessWidget {
             child: Text(text, style: Theme.of(context).textTheme.bodyMedium),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _RegistrationStatusBanner extends StatelessWidget {
+  final Ticket registration;
+  final VoidCallback onTap;
+
+  const _RegistrationStatusBanner({
+    required this.registration,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final status = registration.status;
+    final color = AppPalette.statusColor(status);
+    final (icon, title, subtitle) = switch (status) {
+      'confirmed' => (
+          Icons.verified_rounded,
+          'You’re Registered',
+          registration.ticketStatus == 'READY'
+              ? 'Your signed QR pass is ready. Tap to open.'
+              : 'Approved! Your QR pass is being prepared.',
+        ),
+      'checked_in' => (
+          Icons.check_circle_rounded,
+          'Checked In',
+          'Your pass has already been verified at entry.',
+        ),
+      'pending' => (
+          Icons.hourglass_top_rounded,
+          'Awaiting Organizer Approval',
+          'You are already registered for this private event. Your QR pass and dashboard listing unlock once approved.',
+        ),
+      'waitlisted' => (
+          Icons.queue_rounded,
+          'On Waitlist (#${registration.waitlistPosition ?? '—'})',
+          'You will be automatically promoted and issued a pass if a seat opens.',
+        ),
+      'rejected' => (
+          Icons.cancel_outlined,
+          'Request Rejected',
+          'The organizer did not approve this request. No ticket was issued.',
+        ),
+      _ => (
+          Icons.block_rounded,
+          'Previous Registration Cancelled',
+          'Any previously issued or screenshot QR pass is invalid. You can register again below.',
+        ),
+    };
+
+    return TactileScale(
+      onTap: onTap,
+      child: GlassCard(
+        padding: const EdgeInsets.all(16),
+        borderRadius: 20,
+        border: Border.all(color: color.withValues(alpha: 0.45)),
+        color: color.withValues(alpha: 0.1),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(icon, color: color, size: 22),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: theme.textTheme.titleMedium?.copyWith(color: color),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(subtitle, style: theme.textTheme.bodySmall),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: color),
+          ],
+        ),
       ),
     );
   }

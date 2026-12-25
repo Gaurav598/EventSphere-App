@@ -24,6 +24,9 @@ class _QRScannerScreenState extends State<QRScannerScreen>
   late final AnimationController _laserController;
   bool _isProcessing = false;
   bool _torchOn = false;
+  bool? _lastResultSuccess;
+  String? _lastResultTitle;
+  String? _lastResultMessage;
 
   @override
   void initState() {
@@ -55,7 +58,12 @@ class _QRScannerScreenState extends State<QRScannerScreen>
 
   Future<void> _processCheckin(String ticketPayload) async {
     if (_isProcessing) return;
-    setState(() => _isProcessing = true);
+    setState(() {
+      _isProcessing = true;
+      _lastResultSuccess = null;
+      _lastResultTitle = null;
+      _lastResultMessage = null;
+    });
 
     try {
       final apiClient = ApiClient();
@@ -63,24 +71,50 @@ class _QRScannerScreenState extends State<QRScannerScreen>
       await adminService.checkinAttendee(widget.eventId, ticketPayload);
 
       if (!mounted) return;
+      setState(() {
+        _lastResultSuccess = true;
+        _lastResultTitle = 'VALID PASS • CHECKED IN';
+        _lastResultMessage = 'Attendee verified and checked in successfully.';
+      });
       AnimatedToast.show(
         context,
         message: 'Check-in verified & recorded!',
         isError: false,
       );
       Future.delayed(const Duration(seconds: 2), () {
-        if (mounted) setState(() => _isProcessing = false);
+        if (mounted) {
+          setState(() {
+            _isProcessing = false;
+            _lastResultSuccess = null;
+            _lastResultTitle = null;
+            _lastResultMessage = null;
+          });
+        }
       });
     } catch (e) {
       if (!mounted) return;
-      String errorMsg = 'Failed to check-in';
+      String errorMsg = 'Invalid or revoked ticket';
       if (e is DioException && e.error is ApiException) {
         errorMsg = (e.error as ApiException).message;
       } else if (e is ApiException) {
         errorMsg = e.message;
       }
+      setState(() {
+        _lastResultSuccess = false;
+        _lastResultTitle = 'INVALID / REVOKED PASS';
+        _lastResultMessage = errorMsg;
+      });
       AnimatedToast.show(context, message: errorMsg, isError: true);
-      setState(() => _isProcessing = false);
+      Future.delayed(const Duration(milliseconds: 2200), () {
+        if (mounted) {
+          setState(() {
+            _isProcessing = false;
+            _lastResultSuccess = null;
+            _lastResultTitle = null;
+            _lastResultMessage = null;
+          });
+        }
+      });
     }
   }
 
@@ -215,31 +249,92 @@ class _QRScannerScreenState extends State<QRScannerScreen>
             ),
           ),
 
-          // Processing Overlay
+          // Processing / Verification Result Overlay
           if (_isProcessing)
             BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
               child: Container(
-                color: Colors.black.withValues(alpha: 0.45),
+                color: Colors.black.withValues(alpha: 0.5),
                 child: Center(
-                  child: GlassCard(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 28,
-                      vertical: 22,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const CircularProgressIndicator(color: AppPalette.mint),
-                        const SizedBox(height: 14),
-                        Text(
-                          'Validating signature...',
-                          style: GoogleFonts.spaceGrotesk(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 28),
+                    child: GlassCard(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 28,
+                        vertical: 24,
+                      ),
+                      border: _lastResultSuccess == null
+                          ? null
+                          : Border.all(
+                              color: (_lastResultSuccess!
+                                      ? AppPalette.emerald
+                                      : AppPalette.crimson)
+                                  .withValues(alpha: 0.7),
+                              width: 1.5,
+                            ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_lastResultSuccess == null) ...[
+                            const CircularProgressIndicator(
+                              color: AppPalette.mint,
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              'Validating signature...',
+                              style: GoogleFonts.spaceGrotesk(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ] else ...[
+                            Container(
+                              width: 64,
+                              height: 64,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: (_lastResultSuccess!
+                                        ? AppPalette.emerald
+                                        : AppPalette.crimson)
+                                    .withValues(alpha: 0.2),
+                              ),
+                              child: Icon(
+                                _lastResultSuccess!
+                                    ? Icons.verified_rounded
+                                    : Icons.block_rounded,
+                                size: 36,
+                                color: _lastResultSuccess!
+                                    ? AppPalette.emerald
+                                    : AppPalette.crimson,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              _lastResultTitle ?? '',
+                              textAlign: TextAlign.center,
+                              style: GoogleFonts.spaceGrotesk(
+                                color: _lastResultSuccess!
+                                    ? AppPalette.emerald
+                                    : AppPalette.crimson,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.8,
+                              ),
+                            ),
+                            if (_lastResultMessage != null) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                _lastResultMessage!,
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.plusJakartaSans(
+                                  color: Colors.white.withValues(alpha: 0.88),
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ],
+                      ),
                     ),
                   ),
                 ),

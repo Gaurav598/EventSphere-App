@@ -19,20 +19,45 @@ async def enqueue_ticket(registration_id: str) -> None:
     db = get_database()
     registration_object_id = parse_object_id(registration_id, "registration")
     now = datetime.now(timezone.utc)
-    await db.ticket_jobs.update_one(
+    existing_job = await db.ticket_jobs.find_one(
         {"registrationId": registration_object_id},
-        {
-            "$setOnInsert": {
-                "registrationId": registration_object_id,
-                "status": "pending",
-                "attempts": 0,
-                "nextAttemptAt": now,
-                "createdAt": now,
-            },
-            "$set": {"updatedAt": now},
-        },
-        upsert=True,
+        {"status": 1},
     )
+    if existing_job is None:
+        await db.ticket_jobs.update_one(
+            {"registrationId": registration_object_id},
+            {
+                "$setOnInsert": {
+                    "registrationId": registration_object_id,
+                    "status": "pending",
+                    "attempts": 0,
+                    "nextAttemptAt": now,
+                    "createdAt": now,
+                },
+                "$set": {"updatedAt": now},
+            },
+            upsert=True,
+        )
+    elif existing_job.get("status") in {"cancelled", "failed", "retryable"} or (
+        existing_job.get("status") == "completed"
+        and await db.tickets.find_one(
+            {"registrationId": registration_object_id, "isValid": True},
+            {"_id": 1},
+        )
+        is None
+    ):
+        await db.ticket_jobs.update_one(
+            {"registrationId": registration_object_id},
+            {
+                "$set": {
+                    "status": "pending",
+                    "attempts": 0,
+                    "nextAttemptAt": now,
+                    "lastError": None,
+                    "updatedAt": now,
+                }
+            },
+        )
     await db.registrations.update_one(
         {"_id": registration_object_id, "status": {"$in": ["confirmed", "checked_in"]}},
         {"$set": {"ticketStatus": "PENDING", "ticketError": None, "updatedAt": now}},
@@ -61,7 +86,9 @@ async def process_ticket_job(registration_id: str) -> bool:
         return_document=ReturnDocument.AFTER,
     )
     if job is None:
-        ticket = await db.tickets.find_one({"registrationId": registration_object_id})
+        ticket = await db.tickets.find_one(
+            {"registrationId": registration_object_id, "isValid": True}
+        )
         return ticket is not None
 
     try:
@@ -99,6 +126,15 @@ async def process_ticket_job(registration_id: str) -> bool:
         await db.ticket_jobs.update_one(
             {"_id": job["_id"]},
             {"$set": {"status": "completed", "completedAt": completed_at, "updatedAt": completed_at}},
+        )
+        from app.core.websocket_manager import manager
+        asyncio.create_task(
+            manager.broadcast(
+                {
+                    "type": "TICKET_READY",
+                    "registrationId": registration_id,
+                }
+            )
         )
         return created
     except Exception as exc:

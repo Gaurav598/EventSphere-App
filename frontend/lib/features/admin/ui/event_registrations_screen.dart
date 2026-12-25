@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -8,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:frontend/core/websocket_service.dart';
 import 'package:frontend/features/admin/providers/admin_provider.dart';
 import 'package:frontend/features/events/models/event.dart';
 import 'package:frontend/shared/widgets/animated_confirm_dialog.dart';
@@ -31,21 +33,36 @@ class _EventRegistrationsScreenState extends State<EventRegistrationsScreen> {
   List<Map<String, dynamic>> _registrations = [];
   bool _isLoading = true;
   String? _error;
+  StreamSubscription? _wsSubscription;
 
   @override
   void initState() {
     super.initState();
     _loadRegistrations();
+    _wsSubscription = WebSocketService().stream.listen((message) {
+      final type = message['type'];
+      final eventId = message['eventId'];
+      if ((type == 'REGISTRATION_UPDATE' || type == 'TICKET_READY') &&
+          (eventId == null || eventId == widget.event.id)) {
+        _loadRegistrations(silent: true);
+      }
+    });
   }
 
-  Future<void> _loadRegistrations() async {
-    if (mounted) setState(() => _isLoading = true);
+  @override
+  void dispose() {
+    _wsSubscription?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadRegistrations({bool silent = false}) async {
+    if (!silent && mounted) setState(() => _isLoading = true);
     final provider = context.read<AdminProvider>();
     final data = await provider.getEventRegistrations(widget.event.id);
     if (!mounted) return;
     setState(() {
       _registrations = data;
-      _error = provider.error;
+      _error = silent ? _error : provider.error;
       _isLoading = false;
     });
   }

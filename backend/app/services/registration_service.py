@@ -39,10 +39,11 @@ class RegistrationService:
         RegistrationService._validate_registration_window(event, now)
 
         is_private = bool(event.get("isPrivate", False))
+        normalized_invite = invite_code.strip().upper() if invite_code else None
         if is_private and (
-            invite_code is None
+            normalized_invite is None
             or event.get("inviteCode") is None
-            or not secrets.compare_digest(invite_code, event["inviteCode"])
+            or not secrets.compare_digest(normalized_invite, event["inviteCode"])
         ):
             raise AppException(
                 code="PRIVATE_INVITE_REQUIRED",
@@ -65,6 +66,53 @@ class RegistrationService:
             )
             if existing and existing.get("status") == "processing":
                 return await RegistrationService._complete_public_registration(existing, event)
+            if existing and existing.get("status") == "cancelled":
+                reclaimed = await db.registrations.find_one_and_update(
+                    {"_id": existing["_id"], "status": "cancelled"},
+                    {
+                        "$set": {
+                            "status": "pending" if is_private else "processing",
+                            "registeredAt": now,
+                            "updatedAt": now,
+                            "cancelledAt": None,
+                            "checkedInAt": None,
+                            "waitlistSequence": None,
+                            "ticketStatus": "NOT_REQUIRED",
+                            "ticketError": None,
+                        }
+                    },
+                    return_document=ReturnDocument.AFTER,
+                )
+                if reclaimed is not None:
+                    # Keep any previous ticket dead and clear pending jobs until
+                    # the new registration is confirmed/approved.
+                    await db.tickets.update_many(
+                        {"registrationId": reclaimed["_id"], "isValid": True},
+                        {"$set": {"isValid": False, "invalidatedAt": now}},
+                    )
+                    await db.ticket_jobs.update_many(
+                        {
+                            "registrationId": reclaimed["_id"],
+                            "status": {"$in": ["pending", "retryable", "processing"]},
+                        },
+                        {"$set": {"status": "cancelled", "updatedAt": now}},
+                    )
+                    if is_private:
+                        await RegistrationService._broadcast(event_id)
+                        return {
+                            "registrationId": str(reclaimed["_id"]),
+                            "status": "pending",
+                            "ticketStatus": "NOT_REQUIRED",
+                        }
+                    return await RegistrationService._complete_public_registration(
+                        reclaimed, event
+                    )
+            if existing and existing.get("status") == "rejected":
+                raise AppException(
+                    code="REGISTRATION_REJECTED",
+                    message="Your previous request for this event was rejected by the organizer",
+                    status_code=409,
+                ) from exc
             raise AppException(
                 code="ALREADY_REGISTERED",
                 message="User already has a registration for this event",
@@ -213,9 +261,13 @@ class RegistrationService:
             raise AppException(code="REGISTRATION_CONFLICT", message="Registration changed; refresh and try again", status_code=409)
 
         released = await RegistrationService._release_capacity(registration["eventId"], reg_id)
-        await db.tickets.update_one(
+        await db.tickets.update_many(
             {"registrationId": reg_id, "isValid": True},
             {"$set": {"isValid": False, "invalidatedAt": now}},
+        )
+        await db.ticket_jobs.update_many(
+            {"registrationId": reg_id, "status": {"$in": ["pending", "retryable", "processing"]}},
+            {"$set": {"status": "cancelled", "updatedAt": now}},
         )
         if released:
             await RegistrationService.promote_waitlisted(registration["eventId"])
@@ -245,6 +297,10 @@ class RegistrationService:
             {"$set": {"status": "confirmed", "ticketStatus": "PENDING", "updatedAt": datetime.now(timezone.utc)}},
         )
         await enqueue_ticket(str(candidate["_id"]))
+        from app.background.ticket_queue import process_ticket_job
+        await process_ticket_job(str(candidate["_id"]))
+        await invalidate_event_cache()
+        await RegistrationService._broadcast(str(event_id))
         return {"registrationId": str(candidate["_id"]), "status": "confirmed"}
 
     @staticmethod

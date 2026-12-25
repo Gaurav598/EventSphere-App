@@ -8,6 +8,8 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:frontend/core/theme_provider.dart';
 import 'package:frontend/features/admin/providers/admin_provider.dart';
 import 'package:frontend/features/auth/providers/auth_provider.dart';
+import 'package:frontend/features/events/providers/event_provider.dart';
+import 'package:frontend/features/tickets/providers/ticket_provider.dart';
 import 'package:frontend/shared/widgets/animated_confirm_dialog.dart';
 import 'package:frontend/shared/widgets/animated_toast.dart';
 import 'package:frontend/shared/widgets/empty_state_view.dart';
@@ -113,6 +115,8 @@ class _AdminDashboardState extends State<AdminDashboard> {
                             confirmText: 'Sign Out',
                           );
                           if (confirm && context.mounted) {
+                            context.read<TicketProvider>().clear();
+                            context.read<EventProvider>().clearPrivateCodes();
                             await authProvider.logout();
                             if (context.mounted) context.go('/login');
                           }

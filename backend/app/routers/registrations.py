@@ -37,8 +37,13 @@ async def register_for_event(
         invite_code=payload.inviteCode if payload else None,
     )
     if result["status"] == "confirmed":
-        # Fast-path only: the durable ticket_jobs record already exists.
-        background_tasks.add_task(process_ticket_job, result["registrationId"])
+        # Fast-path: issue the signed QR pass immediately so the user sees it
+        # right away; the durable ticket_jobs record remains for retries.
+        generated = await process_ticket_job(result["registrationId"])
+        if generated:
+            result["ticketStatus"] = "READY"
+        else:
+            background_tasks.add_task(process_ticket_job, result["registrationId"])
     return {
         "success": True,
         "data": result,

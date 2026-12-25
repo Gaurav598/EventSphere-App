@@ -18,7 +18,7 @@ from app.db.redis_client import invalidate_event_cache
 from app.exceptions.handlers import AppException
 from app.models.event import EventCreate, EventInDB, EventResponse, EventUpdate
 from app.models.user import UserResponse
-from app.background.ticket_queue import enqueue_ticket
+from app.background.ticket_queue import enqueue_ticket, process_ticket_job
 from app.services.registration_service import RegistrationService
 
 
@@ -89,6 +89,7 @@ class AdminService:
         result = await db.events.insert_one(event_document)
         created_event = await db.events.find_one({"_id": result.inserted_id})
         await invalidate_event_cache()
+        asyncio.create_task(manager.broadcast({"type": "EVENT_UPDATE", "eventId": str(result.inserted_id)}))
         return EventResponse(**created_event).model_dump(
             mode="json",
             by_alias=True,
@@ -186,6 +187,7 @@ class AdminService:
             )
 
         await invalidate_event_cache()
+        asyncio.create_task(manager.broadcast({"type": "EVENT_UPDATE", "eventId": event_id}))
         return EventResponse(**updated).model_dump(mode="json", by_alias=True)
 
     @staticmethod
@@ -226,6 +228,7 @@ class AdminService:
                 {"$set": {"isValid": False, "invalidatedAt": now}},
             )
         await invalidate_event_cache()
+        asyncio.create_task(manager.broadcast({"type": "EVENT_UPDATE", "eventId": event_id}))
 
     @staticmethod
     async def close_registration(event_id: str, admin_id: str) -> None:
@@ -249,6 +252,7 @@ class AdminService:
                 status_code=404,
             )
         await invalidate_event_cache()
+        asyncio.create_task(manager.broadcast({"type": "EVENT_UPDATE", "eventId": event_id}))
 
     @staticmethod
     async def update_registration_status(registration_id: str, new_status: str, admin_id: str) -> dict[str, Any]:
@@ -267,6 +271,7 @@ class AdminService:
         if reg.get("status") == new_status:
             return {"status": new_status}
         
+        result_payload: dict[str, Any] = {"status": new_status}
         if new_status == "confirmed":
             if reg.get("status") == "pending":
                 claimed = await db.registrations.update_one(
@@ -288,6 +293,9 @@ class AdminService:
                 {"$set": {"status": "confirmed", "ticketStatus": "PENDING", "updatedAt": datetime.now(timezone.utc)}},
             )
             await enqueue_ticket(registration_id)
+            generated = await process_ticket_job(registration_id)
+            result_payload["ticketStatus"] = "READY" if generated else "PENDING"
+            await invalidate_event_cache()
         elif new_status == "rejected":
             result = await db.registrations.update_one(
                 {"_id": reg_obj_id, "status": "pending"},
@@ -295,6 +303,15 @@ class AdminService:
             )
             if result.modified_count != 1:
                 raise AppException(code="INVALID_STATUS", message="Only a pending registration can be rejected", status_code=409)
+            await db.tickets.update_many(
+                {"registrationId": reg_obj_id, "isValid": True},
+                {"$set": {"isValid": False, "invalidatedAt": now}},
+            )
+            await db.ticket_jobs.update_many(
+                {"registrationId": reg_obj_id, "status": {"$in": ["pending", "retryable", "processing"]}},
+                {"$set": {"status": "cancelled", "updatedAt": now}},
+            )
+            result_payload["ticketStatus"] = "NOT_REQUIRED"
         elif new_status == "cancelled":
             if reg.get("status") == "checked_in":
                 raise AppException(code="ALREADY_CHECKED_IN", message="A checked-in attendee cannot be cancelled", status_code=409)
@@ -305,18 +322,24 @@ class AdminService:
             if result.modified_count != 1:
                 raise AppException(code="INVALID_STATUS", message="This registration cannot be cancelled", status_code=409)
             released = await RegistrationService._release_capacity(event_id, reg_obj_id)
-            await db.tickets.update_one(
+            await db.tickets.update_many(
                 {"registrationId": reg_obj_id, "isValid": True},
                 {"$set": {"isValid": False, "invalidatedAt": now}},
             )
+            await db.ticket_jobs.update_many(
+                {"registrationId": reg_obj_id, "status": {"$in": ["pending", "retryable", "processing"]}},
+                {"$set": {"status": "cancelled", "updatedAt": now}},
+            )
             if released:
                 await RegistrationService.promote_waitlisted(event_id)
+            result_payload["ticketStatus"] = "NOT_REQUIRED"
+            await invalidate_event_cache()
         
         # Broadcast the update
         import asyncio
         asyncio.create_task(manager.broadcast({"type": "REGISTRATION_UPDATE", "eventId": str(event_id)}))
             
-        return {"status": new_status}
+        return result_payload
 
     @staticmethod
     async def checkin_attendee(event_id: str, ticket_payload: str, admin_id: str) -> dict[str, Any]:

@@ -13,6 +13,7 @@ class Event {
   final bool isPrivate;
   final String? inviteCode;
   final bool allowWaitlist;
+  final bool isDeleted;
 
   Event({
     required this.id,
@@ -29,6 +30,7 @@ class Event {
     this.isPrivate = false,
     this.inviteCode,
     this.allowWaitlist = true,
+    this.isDeleted = false,
   });
 
   factory Event.fromJson(Map<String, dynamic> json) {
@@ -47,6 +49,7 @@ class Event {
       isPrivate: json['isPrivate'] ?? false,
       inviteCode: json['inviteCode'],
       allowWaitlist: json['allowWaitlist'] ?? true,
+      isDeleted: json['isDeleted'] ?? false,
     );
   }
 
@@ -65,5 +68,6 @@ class Event {
         'isPrivate': isPrivate,
         'inviteCode': inviteCode,
         'allowWaitlist': allowWaitlist,
+        'isDeleted': isDeleted,
       };
 }

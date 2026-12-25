@@ -53,10 +53,14 @@ async def generate_ticket_for_registration(registration_id: str) -> bool:
         user_id=str(registration["userId"]),
     )
     qr_image_ref = await asyncio.to_thread(_generate_qr_data_uri, payload)
+    next_version = int(existing_ticket.get("ticketVersion", 1)) + 1 if existing_ticket else 1
     ticket = TicketInDB(
         registrationId=registration_object_id,
         qrPayload=payload,
         qrImageRef=qr_image_ref,
+        isValid=True,
+        ticketVersion=next_version,
+        invalidatedAt=None,
     )
     ticket_document = ticket.model_dump(by_alias=True, exclude={"id"})
     if existing_ticket:
