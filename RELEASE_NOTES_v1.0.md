@@ -3,7 +3,7 @@
 We are incredibly proud to announce the stable v1.0 release of **EventSphere**. This release marks the culmination of extensive architectural improvements, infrastructure hardening, and full end-to-end integration between the Flutter frontend and FastAPI backend.
 
 ## Project Overview
-EventSphere is a production-grade Event Management Platform. It enables organizations to seamlessly create and manage events, while providing an intuitive, high-performance mobile and web interface for users to discover and register for events. 
+EventSphere is a production-grade **Live Experiences & Digital Ticketing Platform**. It enables organizers to curate public or invite-only events with real-time guest controls, while providing attendees a high-craft mobile and web interface to discover experiences and carry signed digital passes. 
 
 ## Implemented Features
 - **User Authentication**: Secure JWT-based registration and login system with Argon2 password hashing.

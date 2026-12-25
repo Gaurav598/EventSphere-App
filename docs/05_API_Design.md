@@ -41,7 +41,7 @@
 | GET | `/favorites` | user | List accessible favorite events |
 | POST / DELETE | `/events/{event_id}/favorite` | user | Add / remove event favorite |
 
-## Admin — Event Management (Owner-Scoped)
+## Organizer Studio — Experience & Guest Operations (Owner-Scoped)
 
 | Method | Path | Auth | Description |
 |---|---|---|---|

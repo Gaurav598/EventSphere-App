@@ -1,7 +1,7 @@
 # EventSphere – Future Upgrades Roadmap
 
 > This document outlines the planned future enhancements for EventSphere beyond the current v1.0 release. 
-> These upgrades represent the roadmap for evolving EventSphere into a full-scale commercial Event Management Platform, detailing the features I plan to implement in future iterations.
+> These upgrades represent the roadmap for evolving EventSphere into a full-scale commercial **Live Experiences & Digital Ticketing Platform**, detailing the features I plan to implement in future iterations.
 
 ---
 
@@ -111,7 +111,7 @@
 ---
 
 ## Long-Term Vision
-Transform EventSphere into a complete SaaS Event Management Platform capable of serving Universities, Conferences, Enterprises, Hackathons, Workshops, Meetups, and Corporate Events.
+Transform EventSphere into a complete SaaS **Live Experiences & Digital Ticketing Platform** capable of serving Universities, Conferences, Enterprises, Hackathons, Workshops, Meetups, and Corporate Events.
 
 ## Engineering Priorities
 

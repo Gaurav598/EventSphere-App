@@ -5,7 +5,7 @@
 
 ## 1. Executive Summary
 
-**EventSphere** is a modern, production-ready event management platform that allows users to discover, register, and attend events, while giving administrators powerful tools to manage attendees, capacities, and analytics.
+**EventSphere** is a modern, production-ready **Live Experiences & Digital Ticketing Platform** that lets attendees discover curated events, reserve seats, and carry signed QR passes, while giving organizers real-time control over guest lists, capacities, check-ins, and analytics.
 
 **Business Problem Solved:** It bridges the gap between event organizers and attendees by providing a centralized hub for ticketing, private event invitations, real-time capacity management, and secure check-ins via QR codes.
 

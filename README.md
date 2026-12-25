@@ -1,6 +1,6 @@
-# EventSphere
+# EventSphere — Live Experiences, Elevated
 
-A production-grade Event Management Platform where organizations create and manage events, and users discover and register for them.
+A production-grade **Live Experiences & Digital Ticketing Platform** where organizers curate public or invite-only experiences and attendees discover events, reserve seats, and carry cryptographically signed QR passes.
 
 ## Architecture Decisions
 

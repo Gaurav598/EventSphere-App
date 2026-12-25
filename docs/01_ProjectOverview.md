@@ -4,7 +4,7 @@
 **EventSphere** (working name — can be changed later)
 
 ## One-Line Description
-A production-grade Event Management Platform where organizations create and manage events, and users discover and register for them.
+A production-grade **Live Experiences & Digital Ticketing Platform** where organizers curate public or invite-only experiences and attendees discover events, reserve seats, and carry signed digital passes.
 
 ## What This Project Is NOT
 - Not a ticket-resale/box-office platform like BookMyShow
