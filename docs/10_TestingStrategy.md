@@ -1,56 +1,50 @@
 # 10 — Testing Strategy
 
+## Current Verified Status (2026-12-25)
+
+- **Backend (`docker exec eventsphere-app-fastapi-1 pytest -v`)**: **22/22 passed** (`2.66s`)
+- **Frontend (`flutter analyze --no-pub`)**: **0 errors, 0 warnings** (`50 info` notices)
+- **Frontend (`flutter test --no-pub`)**: **1/1 passed** (`App smoke test`)
+
 ## Tooling
-- **Pytest** as the test runner
-- `httpx.AsyncClient` (or FastAPI's `TestClient`) for API-level tests
-- `mongomock` / a dedicated test MongoDB instance for isolating DB tests (recommend a real Mongo test container over mocking where possible, for higher-fidelity tests)
-- `fakeredis` (optional) or a real Redis test instance for Redis-dependent tests
 
-## Test Categories
+- **Pytest** + `pytest-asyncio` + `httpx.AsyncClient`
+- `mongomock_motor` (async mock MongoDB with partial unique index created directly via `create_index`)
+- `fakeredis` (Redis rate limiting & caching tests)
+- `flutter_test` for frontend smoke testing
 
-### Unit Tests (2–3 minimum, more encouraged)
-Target the **service layer** in isolation (see 08_BackendArchitecture.md layering), without going through HTTP:
-1. `test_password_hashing.py` — verify hash + verify functions work correctly and reject wrong passwords
-2. `test_jwt_creation.py` — verify token creation and decoding round-trips correctly, and that an expired/tampered token is rejected
-3. `test_event_capacity_logic.py` — verify the "is event full" business rule correctly blocks registration when `registeredCount >= capacity`
-
-### Integration Tests (2–3 minimum, more encouraged)
-Target real interactions between components (API + DB, API + Redis):
-1. `test_register_and_login_flow.py` — hit `/auth/register` then `/auth/login`, assert a valid JWT is returned
-2. `test_event_registration_flow.py` — create an event (as admin), register a user, assert `registeredCount` increments and a `registrations` document is created
-3. `test_rate_limiting.py` — hit `/auth/login` repeatedly beyond the threshold, assert a `429` is eventually returned
-
-### API/Contract Tests
-- Assert response shape matches expected Pydantic response models (status codes, required fields present)
-- Can be folded into integration tests rather than a fully separate category for a project this size
-
-## Test Environment Setup
-
-- Use a **separate test database** (e.g. `eventsphere_test`) — never run tests against your dev/prod MongoDB
-- Consider a `docker-compose.test.yml` that spins up throwaway Mongo/Redis containers just for the test run, torn down after
-- Use Pytest fixtures (`conftest.py`) to:
-  - Provide a test client
-  - Provide a clean DB state before each test (or per test module)
-  - Provide a helper to create a test user/admin + get a valid JWT for authenticated test requests
-
-## Example Test Structure
+## Actual Test Suite Structure
 
 ```
-tests/
+backend/tests/
 ├── conftest.py
 ├── unit/
-│   ├── test_password_hashing.py
-│   ├── test_jwt_creation.py
-│   └── test_event_capacity_logic.py
+│   ├── test_event_capacity.py       # Capacity limit & duplicate registration rollback
+│   └── test_security.py             # Argon2 hashing, JWT round-trip/expiry, v2 QR nonce uniqueness & tamper detection
 └── integration/
-    ├── test_auth_flow.py
-    ├── test_event_registration_flow.py
-    └── test_rate_limiting.py
+    ├── test_auth_flow.py            # Register/login, organizer invite code, password-verified delete account + cleanup
+    ├── test_rate_limiting.py        # Redis login rate limiting (429)
+    ├── test_registration_flow.py    # End-to-end event creation, registration, ticket retrieval
+    └── test_reliability_security.py # Capacity races, private approval competition, organizer isolation,
+                                     # forged/wrong-event/duplicate QR rejection, ticket job retry durability,
+                                     # waitlist promotion, instant public/private ticket issuance,
+                                     # post-confirmation screenshot QR revocation, cancel -> re-register,
+                                     # reopen closed event (before & after deadline)
+
+frontend/test/
+└── widget_test.dart                 # App smoke test with full Provider tree
 ```
 
-## What "Done" Looks Like for Testing (v1)
+## Running Tests
 
-- [ ] At least 3 unit tests passing, covering core business rules
-- [ ] At least 3 integration tests passing, covering the two most critical flows (auth, registration)
-- [ ] Tests run via a single command, e.g. `pytest -v`
-- [ ] Tests do not depend on or pollute your real dev database
+```bash
+# Backend
+docker compose exec fastapi pytest -v
+
+# Frontend
+cd frontend
+flutter analyze --no-pub
+flutter test --no-pub
+```
+
+For full live-stack verification (real MongoDB concurrency, WebSockets, camera QR scanning, offline display), see [`MANUAL_TESTING_GUIDE.md`](../MANUAL_TESTING_GUIDE.md).

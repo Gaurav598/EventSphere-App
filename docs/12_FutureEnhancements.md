@@ -6,11 +6,12 @@ These are intentionally **out of scope for v1** (see 03_FeatureRequirements.md n
 - Payment integration for paid events (e.g. Razorpay/Stripe)
 - Seat-map / seat-number selection for physical venues
 - Multi-level admin roles (super-admin, event-manager, read-only viewer)
-- Event check-in flow: admin scans user's QR ticket at the venue to mark attendance
 - Event feedback/ratings after attendance
-- Waitlist system when an event reaches capacity
 - Recurring events (e.g. weekly meetups)
 - Social login (Google/GitHub OAuth)
+- Email-based Password Reset backend (UI "Coming Soon" placeholder already added on Login screen)
+
+> **Already implemented:** QR ticket check-in scanner with live result overlay, smart waitlist auto-promotion, Pass Wallet (`My Passes`), safe cancel → re-registration, close/reopen registration, self-service account deletion, favorites, `.ics` calendar export, and WebSocket live dashboard sync.
 
 ## Technical Enhancements
 - Replace FastAPI `BackgroundTasks` with a real task queue (Celery/Arq) for heavier async workloads

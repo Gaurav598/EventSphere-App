@@ -44,5 +44,8 @@ def test_expired_and_invalid_jwt_are_rejected():
 
 def test_ticket_payload_signature_detects_tampering():
     payload = create_ticket_payload("registration", "event", "user")
+    payload_second = create_ticket_payload("registration", "event", "user")
+    assert payload != payload_second
     assert verify_ticket_payload(payload)
+    assert verify_ticket_payload(payload_second)
     assert not verify_ticket_payload(payload.replace("event", "other"))

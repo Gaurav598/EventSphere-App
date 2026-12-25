@@ -12,6 +12,10 @@ class ProfileUpdate(BaseModel):
     currentPassword: Optional[str] = None
     newPassword: Optional[str] = None
 
+
+class AccountDeleteRequest(BaseModel):
+    password: str
+
 router = APIRouter()
 login_rate_limiter = RateLimiter(key_prefix="login", limit=5, window=60)
 
@@ -60,4 +64,20 @@ async def update_profile(
         "success": True,
         "data": result,
         "message": "User profile updated",
+    }
+
+
+@router.delete("/me")
+async def delete_account(
+    payload: AccountDeleteRequest,
+    current_user: UserInDB = Depends(get_current_user),
+):
+    await AuthService.delete_account(
+        user_id=str(current_user.id),
+        password=payload.password,
+    )
+    return {
+        "success": True,
+        "data": None,
+        "message": "Account deleted successfully",
     }

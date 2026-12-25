@@ -1,7 +1,9 @@
+import hmac
 from typing import Any
 
 from pymongo.errors import DuplicateKeyError
 
+from app.core.config import settings
 from app.core.security import (
     create_access_token,
     get_password_hash,
@@ -17,6 +19,14 @@ class AuthService:
     @staticmethod
     async def register_user(user_data: UserCreate) -> dict[str, Any]:
         db = get_database()
+        if user_data.role == "admin":
+            expected = settings.ORGANIZER_SIGNUP_CODE
+            if expected is None or user_data.organizerCode is None or not hmac.compare_digest(user_data.organizerCode, expected):
+                raise AppException(
+                    code="ORGANIZER_SIGNUP_FORBIDDEN",
+                    message="A valid organizer invitation code is required",
+                    status_code=403,
+                )
         email = str(user_data.email).lower()
         hashed_pw = get_password_hash(user_data.password)
         new_user = UserInDB(
@@ -44,9 +54,9 @@ class AuthService:
         user = await db.users.find_one({"email": str(login_data.email).lower()})
         if not user:
             raise AppException(
-                code="USER_NOT_FOUND",
-                message="User not found",
-                status_code=404,
+                code="INVALID_CREDENTIALS",
+                message="Invalid credentials",
+                status_code=401,
             )
         if not verify_password(login_data.password, user["passwordHash"]):
             raise AppException(
@@ -100,3 +110,86 @@ class AuthService:
             
         updated_user = await db.users.find_one({"_id": obj_id})
         return UserResponse(**updated_user).model_dump(mode="json", by_alias=True)
+
+    @staticmethod
+    async def delete_account(user_id: str, password: str) -> None:
+        import asyncio
+        from datetime import datetime, timezone
+
+        from app.core.identifiers import parse_object_id
+        from app.core.websocket_manager import manager
+        from app.db.redis_client import invalidate_event_cache
+        from app.services.admin_service import AdminService
+        from app.services.registration_service import RegistrationService
+
+        db = get_database()
+        obj_id = parse_object_id(user_id, "user")
+        user = await db.users.find_one({"_id": obj_id})
+        if not user:
+            raise AppException(
+                code="USER_NOT_FOUND",
+                message="User not found",
+                status_code=404,
+            )
+        if not verify_password(password, user["passwordHash"]):
+            raise AppException(
+                code="INVALID_PASSWORD",
+                message="Current password is incorrect",
+                status_code=401,
+            )
+
+        now = datetime.now(timezone.utc)
+
+        # Clean up owned events if the user is an organizer/admin
+        owned_events = [
+            doc["_id"]
+            async for doc in db.events.find(
+                {"createdBy": obj_id, "isDeleted": False}, {"_id": 1}
+            )
+        ]
+        for event_id in owned_events:
+            await AdminService.delete_event(str(event_id), user_id)
+
+        # Cancel active registrations held by this user and release seats
+        user_regs = [
+            doc
+            async for doc in db.registrations.find(
+                {
+                    "userId": obj_id,
+                    "status": {"$in": ["processing", "pending", "waitlisted", "confirmed"]},
+                }
+            )
+        ]
+        for reg in user_regs:
+            reg_id = reg["_id"]
+            await db.registrations.update_one(
+                {"_id": reg_id},
+                {
+                    "$set": {
+                        "status": "cancelled",
+                        "cancelledAt": now,
+                        "ticketStatus": "NOT_REQUIRED",
+                        "updatedAt": now,
+                    }
+                },
+            )
+            released = await RegistrationService._release_capacity(reg["eventId"], reg_id)
+            await db.tickets.update_many(
+                {"registrationId": reg_id, "isValid": True},
+                {"$set": {"isValid": False, "invalidatedAt": now}},
+            )
+            await db.ticket_jobs.update_many(
+                {
+                    "registrationId": reg_id,
+                    "status": {"$in": ["pending", "retryable", "processing"]},
+                },
+                {"$set": {"status": "cancelled", "updatedAt": now}},
+            )
+            if released:
+                await RegistrationService.promote_waitlisted(reg["eventId"])
+
+        await db.favorites.delete_many({"userId": obj_id})
+        await db.users.delete_one({"_id": obj_id})
+        await invalidate_event_cache()
+        asyncio.create_task(manager.broadcast({"type": "EVENT_UPDATE"}))
+        asyncio.create_task(manager.broadcast({"type": "REGISTRATION_UPDATE"}))

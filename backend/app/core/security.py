@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -84,8 +85,12 @@ def create_ticket_payload(
 ) -> str:
     claims = {
         "eventId": event_id,
+        "issuedAt": int(datetime.now(timezone.utc).timestamp()),
+        "nonce": secrets.token_hex(12),
         "registrationId": registration_id,
+        "type": "event_ticket",
         "userId": user_id,
+        "version": 2,
     }
     canonical = json.dumps(claims, separators=(",", ":"), sort_keys=True)
     signature = hmac.new(
@@ -101,15 +106,45 @@ def create_ticket_payload(
 
 
 def verify_ticket_payload(payload: str) -> bool:
+    return decode_ticket_payload(payload) is not None
+
+
+def decode_ticket_payload(payload: str) -> dict[str, Any] | None:
     try:
         decoded = json.loads(payload)
-        signature = decoded.pop("signature")
-        canonical = json.dumps(decoded, separators=(",", ":"), sort_keys=True)
+        if not isinstance(decoded, dict):
+            return None
+        signature = decoded.get("signature")
+        if not isinstance(signature, str):
+            return None
+        claims = {key: value for key, value in decoded.items() if key != "signature"}
+        version = claims.get("version")
+        required_v1 = {"eventId", "issuedAt", "registrationId", "type", "userId", "version"}
+        required_v2 = required_v1 | {"nonce"}
+        if claims.get("type") != "event_ticket":
+            return None
+        if version == 1:
+            if set(claims) != required_v1:
+                return None
+        elif version == 2:
+            if set(claims) != required_v2:
+                return None
+            if not isinstance(claims.get("nonce"), str) or not claims["nonce"]:
+                return None
+        else:
+            return None
+        if not all(isinstance(claims.get(key), str) for key in ("eventId", "registrationId", "userId")):
+            return None
+        if not isinstance(claims.get("issuedAt"), int) or isinstance(claims.get("issuedAt"), bool):
+            return None
+        canonical = json.dumps(claims, separators=(",", ":"), sort_keys=True)
         expected = hmac.new(
             settings.JWT_SECRET.encode(),
             canonical.encode(),
             hashlib.sha256,
         ).hexdigest()
-        return hmac.compare_digest(signature, expected)
+        if not hmac.compare_digest(signature, expected):
+            return None
+        return claims
     except (AttributeError, KeyError, TypeError, ValueError, json.JSONDecodeError):
-        return False
+        return None

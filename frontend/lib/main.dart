@@ -5,13 +5,13 @@ import 'package:go_router/go_router.dart';
 // Core
 import 'package:frontend/core/api_client.dart';
 import 'package:frontend/core/theme.dart';
+import 'package:frontend/core/theme_provider.dart';
 
 // Services
 import 'package:frontend/features/auth/services/auth_service.dart';
 import 'package:frontend/features/events/services/event_service.dart';
 import 'package:frontend/features/tickets/services/ticket_service.dart';
 import 'package:frontend/features/admin/services/admin_service.dart';
-import 'package:frontend/core/theme_provider.dart';
 
 // Providers
 import 'package:frontend/features/auth/providers/auth_provider.dart';
@@ -42,14 +42,15 @@ import 'package:frontend/features/admin/ui/qr_scanner_screen.dart';
 import 'package:frontend/features/events/models/event.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   final apiClient = ApiClient();
+  final authProvider = AuthProvider(AuthService(apiClient.dio));
+  apiClient.onUnauthorized = authProvider.handleUnauthorized;
 
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider(
-          create: (_) => AuthProvider(AuthService(apiClient.dio)),
-        ),
+        ChangeNotifierProvider.value(value: authProvider),
         ChangeNotifierProvider(
           create: (_) => EventProvider(EventService(apiClient.dio)),
         ),
@@ -68,6 +69,34 @@ void main() {
   );
 }
 
+CustomTransitionPage<void> _smoothPage(
+  GoRouterState state,
+  Widget child, {
+  bool modal = false,
+}) {
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    child: child,
+    transitionDuration: const Duration(milliseconds: 300),
+    reverseTransitionDuration: const Duration(milliseconds: 240),
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      );
+      final slide = Tween<Offset>(
+        begin: modal ? const Offset(0, 0.05) : const Offset(0.03, 0),
+        end: Offset.zero,
+      ).animate(curved);
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(position: slide, child: child),
+      );
+    },
+  );
+}
+
 class EventSphereApp extends StatefulWidget {
   const EventSphereApp({super.key});
 
@@ -77,14 +106,13 @@ class EventSphereApp extends StatefulWidget {
 
 class _EventSphereAppState extends State<EventSphereApp> {
   late final GoRouter _router;
-
   late final AuthProvider _authProvider;
 
   @override
   void initState() {
     super.initState();
     _authProvider = context.read<AuthProvider>();
-    
+
     _router = GoRouter(
       initialLocation: '/',
       refreshListenable: _authProvider,
@@ -92,7 +120,8 @@ class _EventSphereAppState extends State<EventSphereApp> {
         final isInitializing = _authProvider.isInitializing;
         final isAuthenticated = _authProvider.isAuthenticated;
         final isAdmin = _authProvider.isAdmin;
-        final isAuthRoute = state.matchedLocation == '/login' || state.matchedLocation == '/signup';
+        final isAuthRoute =
+            state.matchedLocation == '/login' || state.matchedLocation == '/signup';
         final isSplashRoute = state.matchedLocation == '/';
 
         if (isInitializing) {
@@ -122,69 +151,78 @@ class _EventSphereAppState extends State<EventSphereApp> {
       routes: [
         GoRoute(
           path: '/',
-          builder: (context, state) => const SplashScreen(),
+          pageBuilder: (context, state) => _smoothPage(state, const SplashScreen()),
         ),
         GoRoute(
           path: '/login',
-          builder: (context, state) => const LoginScreen(),
+          pageBuilder: (context, state) => _smoothPage(state, const LoginScreen()),
         ),
         GoRoute(
           path: '/signup',
-          builder: (context, state) => const SignupScreen(),
+          pageBuilder: (context, state) =>
+              _smoothPage(state, const SignupScreen(), modal: true),
         ),
         GoRoute(
           path: '/events',
-          builder: (context, state) => const EventListScreen(),
+          pageBuilder: (context, state) => _smoothPage(state, const EventListScreen()),
         ),
         GoRoute(
           path: '/profile',
-          builder: (context, state) => const ProfileScreen(),
+          pageBuilder: (context, state) =>
+              _smoothPage(state, const ProfileScreen(), modal: true),
         ),
         GoRoute(
           path: '/events/:id',
-          builder: (context, state) {
+          pageBuilder: (context, state) {
             final id = state.pathParameters['id']!;
-            return EventDetailsScreen(eventId: id);
+            return _smoothPage(state, EventDetailsScreen(eventId: id));
           },
         ),
         GoRoute(
           path: '/tickets',
-          builder: (context, state) => const MyTicketsScreen(),
+          pageBuilder: (context, state) => _smoothPage(state, const MyTicketsScreen()),
         ),
         GoRoute(
           path: '/tickets/:id',
-          builder: (context, state) {
-            final ticket = state.extra as Ticket;
-            return TicketDetailsScreen(ticket: ticket);
+          pageBuilder: (context, state) {
+            final ticket = state.extra;
+            return _smoothPage(
+              state,
+              ticket is Ticket
+                  ? TicketDetailsScreen(ticket: ticket)
+                  : const MyTicketsScreen(),
+              modal: true,
+            );
           },
         ),
         GoRoute(
           path: '/admin',
-          builder: (context, state) => const AdminDashboard(),
+          pageBuilder: (context, state) => _smoothPage(state, const AdminDashboard()),
         ),
         GoRoute(
           path: '/admin/create-event',
-          builder: (context, state) => const CreateEventScreen(),
+          pageBuilder: (context, state) =>
+              _smoothPage(state, const CreateEventScreen(), modal: true),
         ),
         GoRoute(
           path: '/admin/events/:id/edit',
-          builder: (context, state) {
+          pageBuilder: (context, state) {
             final event = state.extra as Event;
-            return EditEventScreen(event: event);
+            return _smoothPage(state, EditEventScreen(event: event), modal: true);
           },
         ),
         GoRoute(
           path: '/admin/events/:id/registrations',
-          builder: (context, state) {
+          pageBuilder: (context, state) {
             final event = state.extra as Event;
-            return EventRegistrationsScreen(event: event);
+            return _smoothPage(state, EventRegistrationsScreen(event: event));
           },
         ),
         GoRoute(
           path: '/admin/events/:id/scan',
-          builder: (context, state) {
+          pageBuilder: (context, state) {
             final eventId = state.pathParameters['id']!;
-            return QRScannerScreen(eventId: eventId);
+            return _smoothPage(state, QRScannerScreen(eventId: eventId), modal: true);
           },
         ),
       ],

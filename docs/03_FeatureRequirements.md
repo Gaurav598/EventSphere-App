@@ -3,9 +3,10 @@
 ## 3.1 User-Facing Features
 
 ### Authentication
-- Register with name, email, password
-- Login with email + password → returns JWT (access token; refresh token optional for v1)
-- Passwords stored as salted hashes (never plaintext)
+- Register with name, email, password (organizer signup requires matching `ORGANIZER_SIGNUP_CODE`)
+- Login with email + password → returns JWT (rate-limited; includes `Forgot password?` Coming Soon dialog)
+- Profile & Security: update name/password or permanently **Delete Account** (password-confirmed cascade cleanup)
+- Passwords stored as Argon2 hashes (never plaintext)
 
 ### Browse Events
 - List all upcoming events (paginated)
@@ -24,14 +25,16 @@
 
 ### Register for Event
 - One registration per user per event (enforce via unique index)
-- Validates capacity before confirming
-- Triggers ticket + QR code generation (background task)
+- Public events reserve capacity atomically, confirm immediately (or waitlist if enabled & full), and generate a **READY** v2 signed QR ticket on the fast path
+- Private events require a valid trimmed/case-insensitive invite code and enter `pending` approval (**no ticket & hidden from Discovery dashboard until approved**)
+- Cancelled registrations can safely **re-register** (public → confirmed/waitlisted; private → pending approval with a brand-new QR nonce on re-approval)
 - Rate-limited to prevent abuse/spam registrations
 
-### QR Code Ticket
-- Each successful registration generates a unique ticket
-- Ticket encodes a verifiable payload (e.g., registration ID + signature) as a QR code
-- User can view/download ticket from "My Registrations"
+### QR Code Ticket & Pass Wallet
+- Each confirmed registration generates a unique v2 HMAC-SHA256 signed QR payload containing a random 96-bit `nonce`
+- Revoked/cancelled tickets stay permanently invalid even if screenshotted or re-registered within the same second
+- **Pass Wallet (`My Passes`)**: Next-Up countdown hero pass card, `Passes` / `Requests` / `History` tabs, search bar, live active badge count, `.ics` calendar export, and 1-tap `Register Again`
+- Real-time WebSocket sync auto-updates Discovery, Pass Wallet, live ticket views (instant revocation), and Organizer attendee lists
 
 ### View Registration History
 - List of all events the user has registered for
@@ -51,8 +54,9 @@
 ### Delete Event
 - Soft-delete recommended (mark `isDeleted: true`) instead of hard delete, to preserve registration history/analytics
 
-### Close Registration
-- Manually close registration before capacity is reached (e.g., last-minute cutoff)
+### Close / Reopen Registration
+- Manually close registration before capacity is reached
+- **Reopen** a closed event anytime while `registrationDeadline >= now` and `eventDate > now` (rejected server-side once deadline passes)
 
 ### View Registrations (per event)
 - List of all users registered for a specific event

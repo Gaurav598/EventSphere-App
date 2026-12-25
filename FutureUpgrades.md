@@ -10,14 +10,18 @@
 **Version:** v1.0 (Stable, Production Ready)
 
 **Current capabilities include:**
-- JWT Authentication & RBAC (User/Admin)
-- Public & Private Events with Invite Code Workflow
-- Pending Approval System for Private Events
-- QR Ticket Generation & Check-in validation
-- Real-time Dashboard via WebSockets
-- CSV Export & Basic Analytics
-- Redis Caching & Pub/Sub Background Tasks
-- Docker Deployment
+- Obsidian Editorial & Kinetic Glass UI/UX Redesign + full EventSphere cross-platform branding (logo, favicon, splash, background art)
+- JWT Authentication & RBAC (User/Admin) + **Delete Account** with cascade cleanup + Forgot Password ("Coming Soon" UI placeholder)
+- Public & Private Events with Invite Code Workflow & Pending Approval System (approved-only dashboard visibility)
+- Close & **Reopen** Event Registration (until deadline)
+- Instant v2 Signed QR Ticket Generation (random 96-bit `nonce`) & Online Check-in Scanner
+- Safe Cancellation, Smart Waitlist Auto-Promotion & Re-Registration
+- **Pass Wallet** (`My Passes`) with Next-Up countdown card, `Passes` / `Requests` / `History` tabs, search & live badge count
+- Favorites, Date Filtering & `.ics` Calendar Export
+- Real-time Dashboard & Pass Sync via WebSockets
+- CSV Export & Organizer Analytics
+- Redis Caching & Durable MongoDB Ticket Worker
+- Docker Compose Deployment (Nginx SPA Web on `:8085`, FastAPI on `:8000`, MongoDB 7, Redis 7)
 
 **Current Architecture:**
 - **Backend:** FastAPI, MongoDB, Redis, WebSockets
